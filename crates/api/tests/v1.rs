@@ -111,6 +111,58 @@ async fn signup_key_and_projects(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "list: {body}");
     assert_eq!(body["projects"].as_array().unwrap().len(), 1);
     assert_eq!(body["projects"][0]["name"], "Acme");
+    let id = body["projects"][0]["id"].as_str().unwrap().to_string();
+    let bearer = |mut request: Request<Body>| {
+        request.headers_mut().insert(
+            header::AUTHORIZATION,
+            format!("Bearer {key}").parse().unwrap(),
+        );
+        request
+    };
+    let uri = format!("/v1/projects/{id}");
+    let (status, _, body) = send(
+        &app,
+        bearer(json_request("PATCH", &uri, json!({"name":"  Acme Two "}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "rename: {body}");
+    assert_eq!(body["name"], "Acme Two");
+    let (status, _, _) = send(
+        &app,
+        bearer(json_request("PATCH", &uri, json!({"name":" "}))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "empty name");
+    let delete = || {
+        bearer(
+            Request::builder()
+                .method("DELETE")
+                .uri(&uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    let (status, _, _) = send(&app, delete()).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = send(&app, delete()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "already archived");
+    let list = Request::builder()
+        .uri("/v1/projects")
+        .body(Body::empty())
+        .unwrap();
+    let (_, _, body) = send(&app, bearer(list)).await;
+    assert_eq!(
+        body["projects"],
+        json!([]),
+        "archived project leaves the list"
+    );
+    let usage = Request::builder()
+        .uri("/v1/usage")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, body) = send(&app, bearer(usage)).await;
+    assert_eq!(status, StatusCode::OK, "usage: {body}");
+    assert_eq!(body["entries"], json!([]));
 }
 
 #[sqlx::test(migrations = "../../migrations")]

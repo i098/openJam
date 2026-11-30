@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   createRoute,
   Link,
@@ -8,9 +8,13 @@ import {
   useParams,
   useRouterState,
 } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { SearchPalette } from '@/components/search-palette'
+import { Button } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icon'
-import { api, type Me, type ProjectSummary, queryClient, session } from '@/lib/api'
+import { Input } from '@/components/ui/input'
+import { Popover } from '@/components/ui/popover'
+import { api, errorText, type Me, type ProjectSummary, queryClient, session } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { setTheme, type Theme, useTheme } from '@/lib/theme'
 import { rootRoute } from '@/router'
@@ -127,7 +131,7 @@ function Shell() {
             openJam
           </Link>
         </div>
-        <div className={cn('px-2.5 pb-2', label)}>
+        <div className={cn('flex gap-1 px-2.5 pb-2', label)}>
           <select
             aria-label="Project"
             className="h-8 w-full truncate rounded-md border border-border bg-card pl-2 pr-6 text-sm text-foreground"
@@ -146,6 +150,9 @@ function Shell() {
             ))}
             <option value="+">New project…</option>
           </select>
+          {projectId && projectName && (
+            <JarActions key={projectId} projectId={projectId} name={projectName} />
+          )}
         </div>
         <nav aria-label="Project" className="flex flex-col gap-0.5 px-2 pt-1">
           {projectId ? (
@@ -231,7 +238,8 @@ function Shell() {
               ))}
             </ol>
           </nav>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <SearchPalette projectId={projectId} />
             <Inbox />
           </div>
         </div>
@@ -371,5 +379,105 @@ function MenuButton({
       {children}
       {checked && <Icon name="check" className="ml-auto" />}
     </button>
+  )
+}
+
+/** Rename or delete the current project. Delete asks for the name first, then archives it. */
+function JarActions({ projectId, name }: { projectId: string; name: string }) {
+  return (
+    <Popover label={<Icon name="settings" />} title="Project actions" className="w-64">
+      {(close) => <JarMenu projectId={projectId} name={name} close={close} />}
+    </Popover>
+  )
+}
+
+/** Mounts on each open, so every open starts at the menu. */
+function JarMenu({
+  projectId,
+  name,
+  close,
+}: {
+  projectId: string
+  name: string
+  close: () => void
+}) {
+  const navigate = useNavigate()
+  const [mode, setMode] = useState<'menu' | 'rename' | 'delete'>('menu')
+  const [draft, setDraft] = useState(name)
+  const path = `/v1/projects/${projectId}`
+  const rename = useMutation({
+    mutationFn: () => api(path, { method: 'PATCH', body: JSON.stringify({ name: draft }) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
+  })
+  const remove = useMutation({
+    mutationFn: () => api(path, { method: 'DELETE' }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['projects'] })
+      queryClient.removeQueries({ queryKey: ['me'] })
+      await navigate({ to: '/' })
+    },
+  })
+  const failed = rename.error ?? remove.error
+  const item =
+    'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left hover:bg-primary-soft'
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    rename.mutate(undefined, { onSuccess: close })
+  }
+  return mode === 'rename' ? (
+    <form onSubmit={submit} className="flex flex-col gap-2 p-2">
+      <label htmlFor="jar-name" className="label-mono">
+        Project name
+      </label>
+      <Input
+        id="jar-name"
+        value={draft}
+        maxLength={80}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      {failed && (
+        <p role="alert" className="text-danger">
+          {errorText(failed)}
+        </p>
+      )}
+      <Button type="submit" size="sm" disabled={!draft.trim() || rename.isPending}>
+        {rename.isPending ? 'Saving…' : 'Rename'}
+      </Button>
+    </form>
+  ) : mode === 'delete' ? (
+    <div className="flex flex-col gap-2 p-2">
+      <p>
+        Delete <span className="font-medium">{name}</span>? It leaves every list, and its data stays
+        stored.
+      </p>
+      {failed && (
+        <p role="alert" className="text-danger">
+          {errorText(failed)}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" onClick={() => setMode('menu')}>
+          Cancel
+        </Button>
+        <Button
+          size="sm"
+          className="bg-danger text-white"
+          disabled={remove.isPending}
+          onClick={() => remove.mutate()}
+        >
+          {remove.isPending ? 'Deleting…' : 'Delete project'}
+        </Button>
+      </div>
+    </div>
+  ) : (
+    <div className="p-1">
+      <button type="button" className={item} onClick={() => setMode('rename')}>
+        Rename
+      </button>
+      <button type="button" className={cn(item, 'text-danger')} onClick={() => setMode('delete')}>
+        Delete
+      </button>
+    </div>
   )
 }

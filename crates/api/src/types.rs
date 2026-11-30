@@ -97,4 +97,24 @@ pub struct Usage {
     pub scan_cap_per_day: Option<u32>,
     pub cost_cents_today: f64,
     pub cost_cents_month: f64,
+    /// The latest 100 ledger rows, newest first.
+    pub entries: Vec<UsageEntry>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateProject {
+    /// 1 to 80 characters.
+    pub name: String,
+}
+
+/// One row of the usage ledger.
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+pub struct UsageEntry {
+    pub at: DateTime<Utc>,
+    /// What spent it, for example `scan`.
+    pub kind: String,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub project_id: Option<Uuid>,
+    pub cost_cents: f64,
 }
