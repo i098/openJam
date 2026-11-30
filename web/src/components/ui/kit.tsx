@@ -118,16 +118,16 @@ export function Td({
   )
 }
 
-export function ScanButton({ onStarted }: { onStarted?: () => void }) {
-  const scan = useMutation({
+export function useScan(onStarted?: () => void) {
+  return useMutation({
     mutationFn: () => api<VisibilityRun>('/v1/visibility-runs', { method: 'POST', body: '{}' }),
     onSuccess: () => onStarted?.(),
   })
+}
+
+export function ScanStatus({ scan }: { scan: ReturnType<typeof useScan> }) {
   return (
-    <div className="flex flex-col items-start gap-1">
-      <Button size="sm" disabled={scan.isPending} onClick={() => scan.mutate()}>
-        {scan.isPending ? 'Starting…' : 'Run scan'}
-      </Button>
+    <>
       {scan.data && (
         <p role="status" className="text-sm">
           Scan queued: {scan.data.promptCount} prompts on {scan.data.platformCount} platforms. Most
@@ -135,6 +135,18 @@ export function ScanButton({ onStarted }: { onStarted?: () => void }) {
         </p>
       )}
       {scan.error && <Problem error={scan.error} />}
+    </>
+  )
+}
+
+export function ScanButton({ onStarted }: { onStarted?: () => void }) {
+  const scan = useScan(onStarted)
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Button size="sm" disabled={scan.isPending} onClick={() => scan.mutate()}>
+        {scan.isPending ? 'Starting…' : 'Run scan'}
+      </Button>
+      <ScanStatus scan={scan} />
     </div>
   )
 }

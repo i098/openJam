@@ -386,12 +386,19 @@ pub async fn get_analytics_overview(
 ) -> Result<Json<AnalyticsOverview>> {
     let project = find_project(&state, &principal, q.project_id).await?;
     let window = Window::new(q.range_days, Utc::now())?;
-    let scope = window.scope(&project);
+    let mut scope = window.scope(&project);
+    scope.platform = q.platform.clone();
+    scope.topic = q.topic.clone();
+    // Each breakdown ignores its own filter, so the filter menus keep every option.
+    let mut by_platform = window.scope(&project);
+    by_platform.topic = q.topic.clone();
+    let mut by_topic = window.scope(&project);
+    by_topic.platform = q.platform.clone();
 
     let (own, brands) = totals(&state, &scope).await?;
-    let platforms = platform_rows(&state, &scope, &project).await?;
+    let platforms = platform_rows(&state, &by_platform, &project).await?;
     let prompts = queries::tallies(&state.pool, &scope, Split::Prompt).await?;
-    let topics = queries::tallies(&state.pool, &scope, Split::Topic).await?;
+    let topics = queries::tallies(&state.pool, &by_topic, Split::Topic).await?;
     let prompt_counts = queries::prompt_counts(&state.pool, project.id).await?;
     let trend = trend(&project, &brands, days(&state, &scope).await?);
 

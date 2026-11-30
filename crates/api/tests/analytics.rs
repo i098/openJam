@@ -744,3 +744,37 @@ async fn rejects_bad_requests_and_other_workspaces(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn overview_filters_keep_every_menu_option(pool: PgPool) {
+    let f = fixture(pool).await;
+    let answers = |body: &Value, platform: &str| {
+        body["overview"]["providerBreakdown"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["providerId"] == platform)
+            .unwrap()["answerCount"]
+            .clone()
+    };
+
+    // Claude has 2 answers in the window and 1 mention. The breakdown still counts OpenAI's 3.
+    let body = ok(&f, "/v1/analytics/overview?rangeDays=30&platform=claude").await;
+    assert_eq!(body["window"]["answerCount"], 2);
+    assert_eq!(body["overview"]["visibilityScore"]["value"], 50.0);
+    assert_eq!(answers(&body, "openai"), 3);
+    assert_eq!(
+        body["overview"]["topicRankings"].as_array().unwrap().len(),
+        2
+    );
+
+    // The pricing topic has 2 answers (one per engine) and 1 mention. Both topics stay listed.
+    let body = ok(&f, "/v1/analytics/overview?rangeDays=30&topic=pricing").await;
+    assert_eq!(body["window"]["answerCount"], 2);
+    assert_eq!(body["overview"]["visibilityScore"]["value"], 50.0);
+    assert_eq!(
+        body["overview"]["topicRankings"].as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(answers(&body, "claude"), 1);
+}

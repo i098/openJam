@@ -15,6 +15,10 @@ pub struct OverviewQuery {
     pub range_days: Option<i64>,
     /// The project to measure. The default is the newest project.
     pub project_id: Option<Uuid>,
+    /// One engine, for example `openai`. The platform breakdown still lists every engine.
+    pub platform: Option<String>,
+    /// One topic. The topic rankings still list every topic.
+    pub topic: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

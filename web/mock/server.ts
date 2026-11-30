@@ -163,6 +163,7 @@ function overview(rangeDays: number): AnalyticsOverview {
       answerCount,
       providerCount: ANSWERING.length,
     },
+    lastScanAt: new Date(now - 9 * 3_600_000).toISOString(),
     promptsTracked: prompts.length,
     promptsMeasured: Math.max(0, prompts.length - 2),
     providers: PLATFORMS,
@@ -181,7 +182,6 @@ function overview(rangeDays: number): AnalyticsOverview {
       }))
         .sort((a, b) => b.visibilityScore - a.visibilityScore)
         .map((row, i) => ({ ...row, rank: i + 1 })),
-      mentionCohortCount: answerCount,
       providerBreakdown: PLATFORMS.map((p, i): PlatformRow => {
         if (p.status === 'off') {
           const none = { value: null, delta: null, deltaAvailable: false }
@@ -204,18 +204,8 @@ function overview(rangeDays: number): AnalyticsOverview {
         }
       }),
       changeFeed: [
-        {
-          id: '1',
-          date: new Date(now - 2 * day).toISOString(),
-          kind: 'gain',
-          label: 'Northwind Cycles entered the top 3 for "Gravel".',
-        },
-        {
-          id: '2',
-          date: new Date(now - 9 * day).toISOString(),
-          kind: 'loss',
-          label: 'Citation share on Claude fell by 4 points.',
-        },
+        { kind: 'visibility_up', providerId: 'openai', value: 48, delta: 4.2 },
+        { kind: 'visibility_down', providerId: 'claude', value: 39, delta: -2.6 },
       ],
       topicRankings: ['E-bikes', 'Gravel', 'Commuting'].map((topic, i) => ({
         topic,

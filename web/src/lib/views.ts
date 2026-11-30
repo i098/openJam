@@ -20,7 +20,7 @@ export type LeaderboardEntry = {
   delta: number | null
   citationShare: number | null
   averagePosition: number | null
-  mentions: number | null
+  mentions: number
 }
 
 export type PlatformRow = {
@@ -58,11 +58,11 @@ export type AnalyticsOverview = {
     averagePosition: MetricValue
     trend: TrendSeries
     leaderboard: LeaderboardEntry[]
-    mentionCohortCount?: number | null
     providerBreakdown: PlatformRow[]
-    changeFeed: Array<{ id: string; date: string; kind: string; label: string }>
+    changeFeed: Array<{ kind: string; providerId: string; value: number; delta: number }>
     topicRankings: TopicRanking[]
   }
+  lastScanAt?: string | null
   sectionNotices?: Record<string, string>
   metricNotes?: Record<string, string>
 }
