@@ -92,9 +92,13 @@ function Shell() {
       ? 'Set up a project'
       : pathname.includes('/prompts/')
         ? 'Prompt'
-        : pathname.endsWith('/plan')
-          ? 'Content plan'
-          : 'Analytics',
+        : pathname.includes('/content/')
+          ? 'Editor'
+          : pathname.endsWith('/delivery')
+            ? 'Delivery'
+            : pathname.endsWith('/plan')
+              ? 'Content plan'
+              : 'Analytics',
   ]
   // Labels hide on a collapsed desktop sidebar. On a phone the drawer is always full width.
   const label = collapsed ? 'md:hidden' : ''
@@ -163,6 +167,15 @@ function Shell() {
               >
                 <Icon name="prompts" />
                 <span className={label}>Content plan</span>
+              </Link>
+              <Link
+                to="/p/$projectId/delivery"
+                params={{ projectId }}
+                className={navLink}
+                title="Delivery"
+              >
+                <Icon name="download" />
+                <span className={label}>Delivery</span>
               </Link>
             </>
           ) : (

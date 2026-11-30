@@ -609,7 +609,18 @@ Stable on loose descents and quick on tarmac.`
 // Mock content: id → { state, revisions newest last }.
 const contents: Record<
   string,
-  { state: string; revisions: { id: string; title: string; body: string; basis: string | null }[] }
+  {
+    state: string
+    revisions: {
+      id: string
+      title: string
+      body: string
+      basis: string | null
+      meta?: string
+      slug?: string
+      source?: string
+    }[]
+  }
 > = {
   '10000000-0000-4000-8000-000000000002': {
     state: 'drafted',
@@ -632,13 +643,19 @@ function revision(contentId: string, r: (typeof contents)[string]['revisions'][n
     id: r.id,
     contentId,
     title: r.title,
-    source: 'pipeline',
+    source: r.source ?? 'pipeline',
     basisRevisionId: r.basis,
     evidenceBundleId: null,
     findings: [],
     needsReview: false,
     createdAt: new Date(now - day).toISOString(),
-    article: { title: r.title, bodyMarkdown: r.body, metaDescription: '', slug: '', keywords: [] },
+    article: {
+      title: r.title,
+      bodyMarkdown: r.body,
+      metaDescription: r.meta ?? '',
+      slug: r.slug ?? r.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      keywords: [],
+    },
   }
 }
 function actionDetail(a: (typeof actions)[number]) {
@@ -832,20 +849,125 @@ for (const a of actions) {
     )
   }
 }
-function contentRoute(path: string, method: string): Response | null {
-  const m = path.match(/^\/v1\/content\/([^/]+)(?:\/revisions\/([^/]+))?$/)
+// Destinations start empty. GitHub publishing is off in the mock, as on an API without the App key.
+const destinations: { id: string; autoPublish: boolean; cadence: string }[] = []
+const deliveries: Record<string, unknown[]> = {
+  '10000000-0000-4000-8000-000000000002': [
+    {
+      id: 'd0000000-0000-4000-8000-000000000001',
+      destinationId: 'e0000000-0000-4000-8000-000000000001',
+      platform: 'github',
+      state: 'in_review',
+      automatic: false,
+      createdAt: new Date(now - 2 * day).toISOString(),
+      deliverAt: new Date(now - 2 * day).toISOString(),
+      attemptedAt: new Date(now - 2 * day).toISOString(),
+      prUrl: 'https://github.com/acme/website/pull/12',
+      itemUrl: 'https://github.com/acme/website/pull/12',
+    },
+  ],
+}
+function destinationRoute(
+  path: string,
+  method: string,
+  body: Record<string, unknown>,
+): Response | null {
+  if (path === '/v1/destinations') {
+    if (method === 'POST') {
+      const id = crypto.randomUUID()
+      destinations.push({ id, autoPublish: false, cadence: 'weekly' })
+      return json({ destinationId: id }, 201)
+    }
+    return json({
+      destinations: destinations.map((d) => ({
+        ...d,
+        platform: 'github',
+        displayName: 'GitHub',
+        projectId: projects[0]?.id,
+        reviewSurface: true,
+        connection: null,
+        createdAt: new Date(now).toISOString(),
+      })),
+    })
+  }
+  const m = path.match(/^\/v1\/destinations\/([^/]+)(\/github)?$/)
+  const d = m && destinations.find((x) => x.id === m[1])
+  if (!m || !d) return null
+  if (m[2])
+    return fail(
+      400,
+      'bad_request',
+      'GitHub publishing is off: set OPENJAM_GITHUB_APP_ID and the app’s private key',
+    )
+  if (method === 'DELETE') destinations.splice(destinations.indexOf(d), 1)
+  if (method === 'PATCH') Object.assign(d, body)
+  return new Response(null, { status: 204 })
+}
+function contentRoute(
+  path: string,
+  method: string,
+  body: Record<string, unknown>,
+): Response | null {
+  if (path === '/v1/content') {
+    const list = Object.keys(contents).map((id) => contentItem(id).content)
+    return json({
+      content: list,
+      pageInfo: { hasNextPage: false, limit: 100, totalCount: list.length },
+    })
+  }
+  const m = path.match(
+    /^\/v1\/content\/([^/]+)(?:\/(revisions|markdown|deliveries|destinations)(?:\/([^/]+))?)?$/,
+  )
   const c = m && contents[m[1]]
   if (!m || !c) return null
-  const current = c.revisions[c.revisions.length - 1]
-  if (m[2]) {
-    const r = c.revisions.find((x) => x.id === m[2])
-    return r ? json(revision(m[1], r)) : fail(404, 'not_found', 'No such revision.')
+  const [, id, sub, child] = m
+  if (sub === 'deliveries') return json({ deliveries: deliveries[id] ?? [] })
+  if (sub === 'destinations') return json({ destinations: [] })
+  if (sub === 'markdown') {
+    const r = revision(
+      id,
+      c.revisions.find((x) => x.id === child) ?? c.revisions[c.revisions.length - 1],
+    )
+    const a = r.article
+    return new Response(
+      `---\ntitle: ${a.title}\ndescription: ${a.metaDescription}\nslug: ${a.slug}\n---\n\n${a.bodyMarkdown}\n`,
+      { headers: { 'content-type': 'text/markdown; charset=utf-8' } },
+    )
   }
+  if (sub === 'revisions' && child) {
+    const r = c.revisions.find((x) => x.id === child)
+    return r ? json(revision(id, r)) : fail(404, 'not_found', 'No such revision.')
+  }
+  if (sub === 'revisions' && method === 'POST') {
+    const a = body.article as {
+      title: string
+      bodyMarkdown: string
+      metaDescription: string
+      slug: string
+    }
+    const revisionId = crypto.randomUUID()
+    c.revisions.push({
+      id: revisionId,
+      title: a.title,
+      body: a.bodyMarkdown,
+      meta: a.metaDescription,
+      slug: a.slug,
+      basis: (body.basisRevisionId as string) ?? null,
+      source: 'human',
+    })
+    return json({ revisionId }, 201)
+  }
+  if (sub === 'revisions')
+    return json({ revisions: [...c.revisions].reverse().map((r) => revision(id, r)) })
   if (method === 'DELETE') c.state = 'discarded'
-  const rev = revision(m[1], current)
-  return json({
+  return json(contentItem(id))
+}
+function contentItem(id: string) {
+  const c = contents[id]
+  const rev = revision(id, c.revisions[c.revisions.length - 1])
+  return {
     content: {
-      id: m[1],
+      id,
       projectId: projects[0]?.id,
       opportunityId: null,
       createdAt: rev.createdAt,
@@ -854,7 +976,7 @@ function contentRoute(path: string, method: string): Response | null {
       state: c.state,
     },
     currentRevision: rev,
-  })
+  }
 }
 
 function handle(request: Request, body: Body): Response {
@@ -867,7 +989,9 @@ function handle(request: Request, body: Body): Response {
   const ctx = { url, body }
   const route = routes[`${method} ${url.pathname}`]
   if (route) return route(ctx)
-  const content = contentRoute(url.pathname, method)
+  const content =
+    contentRoute(url.pathname, method, body as Record<string, unknown>) ??
+    destinationRoute(url.pathname, method, body as Record<string, unknown>)
   if (content) return content
   const key = url.pathname.match(/^\/v1\/api-keys\/([^/]+)$/)
   if (key && method === 'DELETE') {

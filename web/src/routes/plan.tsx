@@ -10,8 +10,7 @@ import { ChoiceMenu, Popover } from '@/components/ui/popover'
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { cn } from '@/lib/cn'
-import { STATUS_LABELS, STATUS_TONES } from '@/lib/views'
-import { ago } from '@/routes/analytics/overview'
+import { ago, STATUS_LABELS, STATUS_TONES } from '@/lib/views'
 import { shellRoute } from '@/routes/shell'
 
 type Action = components['schemas']['Action']
@@ -166,6 +165,15 @@ function Row({ action }: { action: Action }) {
           {action.impact.slice(1)} impact
         </p>
         <p className="truncate text-xs text-muted">{action.why}</p>
+        {action.contentId && (
+          <Link
+            to="/p/$projectId/content/$contentId"
+            params={{ projectId, contentId: action.contentId }}
+            className="text-xs underline"
+          >
+            Edit content
+          </Link>
+        )}
         {change.error && <Problem error={change.error} />}
       </Td>
       <Td label="Status">

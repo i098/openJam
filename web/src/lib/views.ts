@@ -188,3 +188,25 @@ export const STATUS_TONES: Record<string, 'neutral' | 'warn'> = {
   superseded: 'neutral',
   unverified: 'warn',
 }
+export const DELIVERY_LABELS: Record<string, string> = {
+  scheduled: 'Scheduled',
+  in_review: 'PR open',
+  live: 'Live',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+}
+export const DELIVERY_TONES: Record<string, 'neutral' | 'good' | 'warn' | 'bad'> = {
+  scheduled: 'neutral',
+  in_review: 'warn',
+  live: 'good',
+  failed: 'bad',
+  cancelled: 'neutral',
+}
+
+export function ago(when: Date | string | number): string {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(when).getTime()) / 60_000))
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  if (minutes < 1440) return `${Math.round(minutes / 60)}h ago`
+  return `${Math.round(minutes / 1440)}d ago`
+}
