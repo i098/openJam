@@ -212,30 +212,81 @@ pub async fn prompt_counts(pool: &PgPool, project_id: Uuid) -> Result<BTreeMap<S
     Ok(rows.into_iter().map(|(t, n)| (t, n as u64)).collect())
 }
 
-/// A cited domain in the current window.
+/// A cited domain: counts in the current window, citations in the one before.
 pub struct Source {
     pub domain: String,
     pub citations: u64,
     pub answers: u64,
+    pub previous_citations: u64,
+    /// A competitor of the project has this domain.
+    pub competitor: bool,
 }
 
-/// The domains answers cite in the current window, most cited first.
+/// The domains answers cite, most cited in the current window first.
 pub async fn sources(pool: &PgPool, scope: &Scope) -> Result<Vec<Source>> {
     let sql = format!(
-        "SELECT lower(ac.domain), count(*), count(DISTINCT a.id)
+        "SELECT lower(ac.domain),
+                count(*) FILTER (WHERE a.observed_at >= $8),
+                count(DISTINCT a.id) FILTER (WHERE a.observed_at >= $8),
+                count(*) FILTER (WHERE a.observed_at < $8),
+                bool_or(EXISTS (SELECT 1 FROM competitors c
+                        WHERE c.project_id = $1 AND lower(c.domain) = lower(ac.domain)))
+         FROM answers a
+         JOIN prompts p ON p.id = a.prompt_id
+         JOIN answer_citations ac ON ac.answer_id = a.id
+         WHERE {PROMPT_FILTER} AND {ANSWER_FILTER}
+         GROUP BY 1 HAVING count(*) FILTER (WHERE a.observed_at >= $8) > 0
+         ORDER BY 2 DESC, 1"
+    );
+    let rows: Vec<(String, i64, i64, i64, bool)> =
+        bind(sqlx::query_as(&sql), scope).fetch_all(pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(domain, citations, answers, previous, competitor)| Source {
+                domain,
+                citations: citations as u64,
+                answers: answers as u64,
+                previous_citations: previous as u64,
+                competitor,
+            },
+        )
+        .collect())
+}
+
+/// One own-site page in the current window. `platform` is `None` on the page's total row.
+pub struct Page {
+    pub url: String,
+    pub platform: Option<String>,
+    pub citations: u64,
+    pub answers: u64,
+    pub prompts: u64,
+}
+
+/// Citations of pages on `domain` or its subdomains, per page and engine, most cited first.
+pub async fn pages(pool: &PgPool, scope: &Scope, domain: &str) -> Result<Vec<Page>> {
+    let sql = format!(
+        "SELECT ac.url, a.platform, count(*), count(DISTINCT a.id), count(DISTINCT a.prompt_id)
          FROM answers a
          JOIN prompts p ON p.id = a.prompt_id
          JOIN answer_citations ac ON ac.answer_id = a.id
          WHERE {PROMPT_FILTER} AND {ANSWER_FILTER} AND a.observed_at >= $8
-         GROUP BY 1 ORDER BY 2 DESC, 1"
+           AND (lower(ac.domain) = lower($9) OR lower(ac.domain) LIKE '%.' || lower($9))
+         GROUP BY GROUPING SETS ((ac.url), (ac.url, a.platform))
+         ORDER BY 3 DESC, 1, 2 NULLS FIRST"
     );
-    let rows: Vec<(String, i64, i64)> = bind(sqlx::query_as(&sql), scope).fetch_all(pool).await?;
+    let rows: Vec<(String, Option<String>, i64, i64, i64)> = bind(sqlx::query_as(&sql), scope)
+        .bind(domain)
+        .fetch_all(pool)
+        .await?;
     Ok(rows
         .into_iter()
-        .map(|(domain, citations, answers)| Source {
-            domain,
+        .map(|(url, platform, citations, answers, prompts)| Page {
+            url,
+            platform,
             citations: citations as u64,
             answers: answers as u64,
+            prompts: prompts as u64,
         })
         .collect())
 }

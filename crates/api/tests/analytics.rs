@@ -277,6 +277,7 @@ async fn fixture(pool: PgPool) -> Fixture {
             platform: "openai",
             days_ago: 40,
             brands: &[("Rival", 1)],
+            urls: &["g2.com/old"],
             ..base()
         },
     )
@@ -617,6 +618,40 @@ async fn metric_families(pool: PgPool) {
         )
     );
     assert_eq!(row(&sources, "domain", "rival.com")["isOwned"], false);
+    // Category and the prior window's citations, for the trend.
+    let g2 = row(&sources, "domain", "g2.com");
+    assert_eq!(
+        (&g2["category"], &g2["citations"], &g2["previousCitations"]),
+        (&Value::from("other"), &Value::from(1), &Value::from(1))
+    );
+    assert_eq!(
+        row(&sources, "domain", "rival.com")["category"],
+        "competitor"
+    );
+    assert_eq!(acme["category"], "own");
+
+    // Pages: own-site URLs only, with engines and prompts.
+    let pages = ok(&f, "/v1/analytics/metrics?metric=pages").await;
+    let urls: Vec<_> = pages["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["url"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        urls,
+        [
+            "https://acme.com/a",
+            "https://acme.com/b",
+            "https://acme.com/c"
+        ]
+    );
+    let c = row(&pages, "url", "https://acme.com/c");
+    assert_eq!(
+        (&c["citations"], &c["answers"], &c["promptCount"]),
+        (&Value::from(1), &Value::from(1), &Value::from(1))
+    );
+    assert_eq!(c["platformCitations"], serde_json::json!({ "claude": 1 }));
 }
 
 #[sqlx::test(migrations = "../../migrations")]
