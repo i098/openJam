@@ -682,6 +682,18 @@ const routes: Record<string, (ctx: Ctx) => Response> = {
   },
 }
 
+// Row menu transitions, one route per seeded action.
+for (const a of actions)
+  for (const [op, status] of [
+    ['start', 'in_progress'],
+    ['completion', 'done'],
+    ['dismissal', 'dismissed'],
+  ])
+    routes[`POST /v1/actions/${a.id}/${op}`] = () => {
+      a.status = status
+      return json({ status })
+    }
+
 function handle(request: Request, body: Body): Response {
   const url = new URL(request.url)
   const { method } = request
@@ -698,13 +710,6 @@ function handle(request: Request, body: Body): Response {
     if (!found) return fail(404, 'not_found', 'No such api key.')
     found.revokedAt = new Date().toISOString()
     return new Response(null, { status: 204 })
-  }
-  const act = url.pathname.match(/^\/v1\/actions\/([^/]+)\/(start|completion|dismissal)$/)
-  const acted = act && method === 'POST' && actions.find((a) => a.id === act[1])
-  if (acted && act) {
-    const next: Record<string, string> = { start: 'in_progress', completion: 'done' }
-    acted.status = next[act[2]] ?? 'dismissed'
-    return json({ status: acted.status })
   }
   const pinned = url.pathname.match(/^\/v1\/brand\/competitors\/([^/]+)$/)
   if (pinned) {

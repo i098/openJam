@@ -5,7 +5,7 @@ import { createRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
-import { Loading, Problem, TableBox, Td, th } from '@/components/ui/kit'
+import { Loading, Pill, Problem, TableBox, Td, th } from '@/components/ui/kit'
 import { ChoiceMenu, Popover } from '@/components/ui/popover'
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
@@ -40,6 +40,12 @@ const STATUS_LABELS: Record<string, string> = {
 type Status = keyof typeof STATUS_LABELS
 // The default view leaves out dismissed and replaced actions.
 const OPEN = Object.keys(STATUS_LABELS).filter((s) => s !== 'dismissed' && s !== 'superseded')
+const STATUS_TONES: Record<string, 'neutral' | 'warn'> = {
+  suggested: 'neutral',
+  dismissed: 'neutral',
+  superseded: 'neutral',
+  unverified: 'warn',
+}
 
 /** Actions per kind, plus `all`, so each tab shows its count before you open it. */
 function kindCounts(actions: Action[]): Record<string, number> {
@@ -172,20 +178,9 @@ function Row({ action }: { action: Action }) {
         {change.error && <Problem error={change.error} />}
       </Td>
       <Td label="Status">
-        <span
-          className={cn(
-            'inline-flex whitespace-nowrap rounded-md border px-1.5 py-0.5 text-xs font-medium',
-            action.status === 'suggested'
-              ? 'border-border bg-surface'
-              : closed
-                ? 'border-border text-muted'
-                : action.status === 'unverified'
-                  ? 'border-warning/30 bg-warning/10 text-warning'
-                  : 'border-success/30 bg-success/10 text-success',
-          )}
-        >
+        <Pill tone={STATUS_TONES[action.status] ?? 'good'}>
           {STATUS_LABELS[action.status] ?? action.status}
-        </span>
+        </Pill>
       </Td>
       <Td label="Next step" className="text-muted">
         {action.nextStep}
