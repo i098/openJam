@@ -2,6 +2,7 @@
 
 import { keepPreviousData, type UseQueryResult, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
+import { BrandMark } from '@/components/competitor-editor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, Loading, Pill, Problem, TableBox, Td, th } from '@/components/ui/kit'
@@ -9,7 +10,6 @@ import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { cn } from '@/lib/cn'
 import type { AnalyticsOverview } from '@/lib/views'
-import { BrandMark } from '@/routes/analytics/competitors'
 import { FilterBar, num, providerNames, type Range, Section } from '@/routes/analytics/overview'
 
 type MetricRows = components['schemas']['MetricRows']

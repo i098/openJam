@@ -4,11 +4,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { type FormEvent, useState } from 'react'
+import { CompetitorEditor } from '@/components/competitor-editor'
 import { Button } from '@/components/ui/button'
 import { Loading, Problem } from '@/components/ui/kit'
 import { ApiError, api, type Me, queryClient } from '@/lib/api'
 import type { components } from '@/lib/api-types'
-import { CompetitorEditor } from '@/routes/analytics/competitors'
 
 type BrandProfile = components['schemas']['BrandProfile']
 type Field = 'positioning' | 'audience' | 'productDescription' | 'tone' | 'preferences' | 'briefing'
