@@ -1233,6 +1233,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 name = "openjam-api"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "axum-extra",
  "base64 0.22.1",
@@ -1245,6 +1246,7 @@ dependencies = [
  "http-body-util",
  "jsonwebtoken",
  "openjam-core",
+ "openjam-engines",
  "openjam-mcp",
  "openjam-publish",
  "rand 0.9.5",

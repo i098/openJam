@@ -4,6 +4,7 @@ pub mod actions;
 pub mod analytics;
 pub mod answers;
 pub mod auth;
+pub mod chat;
 pub mod connect;
 pub mod content;
 pub mod dispatch;
@@ -29,7 +30,7 @@ use crate::{
     state::AppState,
 };
 use axum::{
-    Json, Router, middleware,
+    Extension, Json, Router, middleware,
     routing::{get, post},
 };
 use serde_json::json;
@@ -44,12 +45,11 @@ use tracing::Level;
 pub fn router(state: AppState) -> Router {
     let (v1, openapi) = routes::build();
     let doc = serde_json::to_value(&openapi).unwrap_or_else(|_| json!({}));
-    let mcp = openjam_mcp::router(
-        v1.clone().with_state(state.clone()),
-        &doc,
-        pages::public_base,
-    );
+    let v1_with_state = v1.clone().with_state(state.clone());
+    let toolbox = openjam_mcp::Toolbox::new(v1_with_state.clone(), &doc);
+    let mcp = openjam_mcp::router(v1_with_state, &doc, pages::public_base);
     Router::new()
+        .merge(chat::router().layer(Extension(toolbox)))
         .merge(health::router())
         .route("/auth/signup", post(signup))
         .route("/auth/login", post(login))

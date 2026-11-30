@@ -18,7 +18,7 @@ type Actions = components['schemas']['Actions']
 type ResearchState = components['schemas']['ResearchState']
 type ResearchRequest = components['schemas']['ResearchRequest']
 
-const KINDS = [
+export const KINDS = [
   { id: 'new_page', label: 'New page' },
   { id: 'page_edit', label: 'Page edit' },
   { id: 'technical', label: 'Technical' },
@@ -29,9 +29,11 @@ type Kind = (typeof KINDS)[number]['id']
 
 type Status = keyof typeof STATUS_LABELS
 // The default view leaves out dismissed and replaced actions.
-const OPEN = Object.keys(STATUS_LABELS).filter((s) => s !== 'dismissed' && s !== 'superseded')
+export const OPEN = Object.keys(STATUS_LABELS).filter(
+  (s) => s !== 'dismissed' && s !== 'superseded',
+)
 /** Actions per kind, plus `all`, so each tab shows its count before you open it. */
-function kindCounts(actions: Action[]): Record<string, number> {
+export function kindCounts(actions: Action[]): Record<string, number> {
   const counts: Record<string, number> = { all: actions.length }
   for (const k of KINDS) counts[k.id] = 0
   for (const a of actions) counts[a.kind] = (counts[a.kind] ?? 0) + 1

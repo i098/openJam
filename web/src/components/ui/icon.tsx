@@ -23,6 +23,10 @@ const icons = {
   refresh: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
   download: 'M12 4v11M7 11l5 5 5-5M4 20h16',
   copy: 'M9 9h11v11H9zM5 15V5h10',
+  pulse: 'M3 12h4l3-7 4 14 3-7h4',
+  attach: 'm21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7',
+  send: 'M5 12h14M13 6l6 6-6 6',
+  chat: 'M4 5h16v11H9l-5 4z',
 } as const
 
 export function Icon({ name, className }: { name: keyof typeof icons; className?: string }) {

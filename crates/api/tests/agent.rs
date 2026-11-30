@@ -30,6 +30,7 @@ fn app(pool: PgPool) -> Router {
         pool,
         config: Arc::new(config),
         github: None,
+        chat: None,
     })
 }
 

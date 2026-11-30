@@ -15,7 +15,9 @@ path = "src/bin/openapi.rs"
 
 [dependencies]
 openjam-core.workspace = true
+openjam-engines.workspace = true
 openjam-mcp.workspace = true
+async-trait.workspace = true
 openjam-publish.workspace = true
 base64.workspace = true
 chrono-tz.workspace = true

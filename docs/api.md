@@ -49,6 +49,23 @@ Pass path and query parameters as named arguments, and the JSON request body as 
 Tools cannot do more than the caller's token can do.
 Public operations, API key management, agent connect and the event stream are not tools.
 
+### Chat
+
+The dashboard chat runs the same tools for the signed-in user. Its routes are not in the contract,
+so they are not tools.
+
+| Route | Does |
+|---|---|
+| `GET /v1/chat/models` | The engines the chat can use: OpenAI and Claude backends with an account. |
+| `GET`, `POST /v1/chat/threads` | List your threads, or start one. |
+| `GET`, `DELETE /v1/chat/threads/{id}` | A thread with its messages, or remove it. |
+| `POST /v1/chat/threads/{id}/messages` | Send `{content, model?, attachments?}`; the reply streams as SSE. |
+| `POST /v1/chat/threads/{id}/tool-calls/{messageId}` | Send `{approve}` for a waiting tool call; the reply streams as SSE. |
+
+Each stream sends `message` events (a saved message), an `error` event if the model fails, then
+`done`. A read tool (`GET`) runs at once. Any other tool stops the reply with a `pending` tool message
+until you approve or deny it. With no OpenAI or Claude account, a send answers `422`.
+
 ### OAuth 2.1
 
 Clients are public: no client secret, and PKCE `S256` is required.
