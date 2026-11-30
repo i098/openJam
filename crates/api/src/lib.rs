@@ -16,6 +16,7 @@ pub mod pages;
 pub mod publishing;
 pub mod research;
 pub mod routes;
+pub mod site_drafts;
 pub mod state;
 pub mod stream;
 pub mod types;

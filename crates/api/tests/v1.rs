@@ -386,3 +386,66 @@ async fn brand_prompts_and_scan(pool: PgPool) {
         "project went live: {body}"
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn site_draft_needs_a_model_account(pool: PgPool) {
+    let app = app(pool.clone());
+    let (_, cookie, _) = send(
+        &app,
+        json_request(
+            "POST",
+            "/auth/signup",
+            json!({"email":"a@b.co","password":"hunter22"}),
+        ),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let call = |method: &str, uri: &str, body: Value| {
+        let mut request = json_request(method, uri, body);
+        request
+            .headers_mut()
+            .insert(header::COOKIE, cookie.parse().unwrap());
+        request
+    };
+    send(
+        &app,
+        call(
+            "POST",
+            "/v1/projects",
+            json!({"name":"Acme","domain":"acme.com"}),
+        ),
+    )
+    .await;
+    let start = json!({"locale":"en-US","audience":"teams"});
+    let (status, _, body) = send(&app, call("POST", "/v1/site-drafts", start.clone())).await;
+    assert_eq!(
+        status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "no account: {body}"
+    );
+    assert!(
+        body["error"].as_str().unwrap().contains("by hand"),
+        "{body}"
+    );
+
+    sqlx::query(
+        "WITH b AS (INSERT INTO engine_backends (workspace_id, provider, enabled)
+                    SELECT id, 'claude', true FROM workspaces RETURNING id)
+         INSERT INTO engine_accounts (backend_id, mode, label) SELECT id, 'key', 'k' FROM b",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _, body) = send(
+        &app,
+        call("POST", "/v1/site-drafts", json!({"locale":"english"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "bad locale: {body}");
+    let (status, _, body) = send(&app, call("POST", "/v1/site-drafts", start)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "start: {body}");
+    let uri = format!("/v1/site-drafts/{}", body["id"].as_str().unwrap());
+    let (status, _, body) = send(&app, call("GET", &uri, json!(null))).await;
+    assert_eq!(status, StatusCode::OK, "poll: {body}");
+    assert_eq!(body["status"], "queued");
+}

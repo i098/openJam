@@ -1278,6 +1278,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "thiserror",
+ "utoipa",
  "uuid",
 ]
 

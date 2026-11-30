@@ -8,7 +8,7 @@ pub mod stubs;
 
 use crate::{
     actions, analytics, answers, connect, content, notifications, opportunities, publishing,
-    research, state::AppState, stream, webhooks,
+    research, site_drafts, state::AppState, stream, webhooks,
 };
 use axum::Router;
 use utoipa::openapi::{
@@ -138,6 +138,9 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .routes(utoipa_axum::routes!(actions::complete_action_with_token))
         .routes(utoipa_axum::routes!(actions::check_action_again))
         .routes(utoipa_axum::routes!(actions::create_action_execution))
+        // Onboarding v2: the site draft the setup wizard polls.
+        .routes(utoipa_axum::routes!(site_drafts::create_site_draft))
+        .routes(utoipa_axum::routes!(site_drafts::get_site_draft))
         .merge(stubs::stub_routes())
         .split_for_parts();
 
