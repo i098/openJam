@@ -629,8 +629,13 @@ async fn engine_keys_are_sealed_and_never_returned(pool: PgPool) {
 
     let (status, _, body) = send(&app, call("PUT", json!({"provider":"claude","key":"a b"}))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "spaces: {body}");
-    let (status, _, body) = send(&app, call("PUT", json!({"provider":"gemini","key":"x"}))).await;
-    assert!(status.is_client_error(), "unknown provider: {body}");
+    // Axum's own rejection is plain text, so read the status without parsing a body.
+    let rejected = app
+        .clone()
+        .oneshot(call("PUT", json!({"provider":"gemini","key":"x"})))
+        .await
+        .unwrap();
+    assert!(rejected.status().is_client_error(), "unknown provider");
 
     let (status, _, body) = send(&app, call("PUT", json!({"provider":"claude","key":null}))).await;
     assert_eq!(status, StatusCode::OK, "remove: {body}");
