@@ -1,4 +1,4 @@
-// The analytics area: one header, a tab row, and a body per tab. Overview and Prompts are built.
+// The analytics area: one header, a tab row, and a body per tab.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createRoute, Link, useNavigate } from '@tanstack/react-router'
@@ -8,6 +8,8 @@ import { Loading, Problem, ScanStatus, useScan } from '@/components/ui/kit'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import type { AnalyticsOverview } from '@/lib/views'
+import { AnswersTab } from '@/routes/analytics/answers'
+import { CompetitorsTab } from '@/routes/analytics/competitors'
 import { ago, Overview, RANGES, type Range } from '@/routes/analytics/overview'
 import { PromptsTab } from '@/routes/analytics/prompts'
 import { shellRoute } from '@/routes/shell'
@@ -29,6 +31,9 @@ type AnalyticsSearch = {
   provider?: string
   segment?: string
   edit?: true
+  prompt?: string
+  brand?: string
+  sentiment?: string
 }
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
@@ -42,13 +47,17 @@ export const analyticsRoute = createRoute({
     provider: text(s.provider),
     segment: text(s.segment),
     edit: s.tab === 'prompts' && (s.edit === true || s.edit === 'true') ? true : undefined,
+    prompt: text(s.prompt),
+    brand: text(s.brand),
+    sentiment: text(s.sentiment),
   }),
   component: Analytics,
 })
 
 function Analytics() {
   const { projectId } = analyticsRoute.useParams()
-  const { tab = 'overview', range = 30, provider, segment, edit } = analyticsRoute.useSearch()
+  const search = analyticsRoute.useSearch()
+  const { tab = 'overview', range = 30, provider, segment, edit } = search
   const overview = useQuery({
     queryKey: ['overview', projectId, range, provider, segment],
     queryFn: () => {
@@ -149,23 +158,45 @@ function Analytics() {
           editing={!!edit}
           providers={data?.providers ?? []}
         />
-      ) : tab !== 'overview' ? (
-        <ComingSoon label={TABS.find((t) => t.id === tab)?.label ?? ''} />
-      ) : (
+      ) : tab === 'answers' ? (
+        <AnswersTab
+          data={data}
+          projectId={projectId}
+          filters={{
+            range,
+            provider,
+            prompt: search.prompt,
+            brand: search.brand,
+            sentiment: search.sentiment,
+          }}
+        />
+      ) : tab === 'overview' || tab === 'competitors' ? (
         <>
           {overview.isPending && <Loading />}
           {overview.error && <Problem error={overview.error} />}
-          {data && (
-            <Overview
-              data={data}
-              projectId={projectId}
-              range={range}
-              provider={provider}
-              segment={segment}
-              stale={overview.isPlaceholderData}
-            />
-          )}
+          {data &&
+            (tab === 'overview' ? (
+              <Overview
+                data={data}
+                projectId={projectId}
+                range={range}
+                provider={provider}
+                segment={segment}
+                stale={overview.isPlaceholderData}
+              />
+            ) : (
+              <CompetitorsTab
+                data={data}
+                projectId={projectId}
+                range={range}
+                provider={provider}
+                segment={segment}
+                stale={overview.isPlaceholderData}
+              />
+            ))}
         </>
+      ) : (
+        <ComingSoon label={TABS.find((t) => t.id === tab)?.label ?? ''} />
       )}
     </div>
   )

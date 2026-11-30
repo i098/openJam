@@ -737,6 +737,13 @@ paths:
       summary: List answers
       operationId: list_answers
       parameters:
+      - name: projectId
+        in: query
+        description: Only answers to this project's prompts.
+        required: false
+        schema:
+          type: string
+          format: uuid
       - name: promptId
         in: query
         description: Only answers to this prompt.
@@ -773,6 +780,12 @@ paths:
       - name: competitor
         in: query
         description: Only answers that mention this competitor.
+        required: false
+        schema:
+          type: string
+      - name: sentiment
+        in: query
+        description: Only answers with this sentiment toward the brand, for example `positive`.
         required: false
         schema:
           type: string
@@ -1091,17 +1104,36 @@ paths:
     delete:
       tags:
       - Brand
-      summary: Delete /v1/brand/competitors/{name} (not built yet)
+      summary: Remove a competitor
       operationId: remove_brand_competitor
       parameters:
       - name: name
         in: path
-        description: Path parameter
+        description: The competitor's name
         required: true
         schema:
           type: string
+      - name: projectId
+        in: query
+        description: The project; newest when omitted
+        required: false
+        schema:
+          type: string
+          format: uuid
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompetitorList'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
           description: ''
           content:
             application/json:
@@ -1112,17 +1144,54 @@ paths:
     patch:
       tags:
       - Brand
-      summary: Patch /v1/brand/competitors/{name} (not built yet)
+      summary: Rename a competitor
       operationId: update_brand_competitor
       parameters:
       - name: name
         in: path
-        description: Path parameter
+        description: The competitor's current name
         required: true
         schema:
           type: string
+      - name: projectId
+        in: query
+        description: The project; newest when omitted
+        required: false
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RenameCompetitor'
+        required: true
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompetitorList'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '409':
           description: ''
           content:
             application/json:
@@ -6191,6 +6260,13 @@ components:
           type: string
           format: uuid
           description: The revision being replaced, normally the current one.
+    RenameCompetitor:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
     ReportAction:
       type: object
       required:

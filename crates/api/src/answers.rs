@@ -21,6 +21,8 @@ const EXCERPT_CHARS: usize = 280;
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct AnswersQuery {
+    /// Only answers to this project's prompts.
+    pub project_id: Option<Uuid>,
     /// Only answers to this prompt.
     pub prompt_id: Option<Uuid>,
     /// One engine, for example `openai`.
@@ -33,6 +35,8 @@ pub struct AnswersQuery {
     pub cited: Option<bool>,
     /// Only answers that mention this competitor.
     pub competitor: Option<String>,
+    /// Only answers with this sentiment toward the brand, for example `positive`.
+    pub sentiment: Option<String>,
     /// `true`: the whole answer text. The default is a short excerpt.
     pub full: Option<bool>,
     /// Page size, 1 to 100. The default is 25.
@@ -161,11 +165,13 @@ pub async fn list_prompt_answers(
         return Err(ApiError(Error::NotFound("prompt")));
     }
     let q = AnswersQuery {
+        project_id: None,
         prompt_id: Some(prompt_id),
         platform: q.platform,
         since: q.since,
         until: q.until,
         cited: q.cited,
+        sentiment: None,
         competitor: q.competitor,
         full: q.full,
         limit: q.limit,
@@ -223,6 +229,8 @@ async fn page(state: &AppState, principal: &Principal, q: AnswersQuery) -> Resul
                 WHERE b.answer_id = a.id AND NOT b.owned AND lower(b.name) = lower($7)))
            AND ($8::bigint IS NULL
                 OR (a.observed_at, a.id) < (timestamptz 'epoch' + $8 * interval '1 microsecond', $9::uuid))
+           AND ($11::uuid IS NULL OR p.project_id = $11)
+           AND ($12::text IS NULL OR a.sentiment = $12)
          ORDER BY a.observed_at DESC, a.id DESC
          LIMIT $10",
     )
@@ -236,6 +244,8 @@ async fn page(state: &AppState, principal: &Principal, q: AnswersQuery) -> Resul
     .bind(cursor.map(|c| c.0))
     .bind(cursor.map(|c| c.1))
     .bind(limit + 1)
+    .bind(q.project_id)
+    .bind(q.sentiment.as_deref())
     .fetch_all(&state.pool)
     .await?;
 

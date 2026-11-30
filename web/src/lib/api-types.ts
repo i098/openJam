@@ -390,11 +390,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete /v1/brand/competitors/{name} (not built yet) */
+        /** Remove a competitor */
         delete: operations["remove_brand_competitor"];
         options?: never;
         head?: never;
-        /** Patch /v1/brand/competitors/{name} (not built yet) */
+        /** Rename a competitor */
         patch: operations["update_brand_competitor"];
         trace?: never;
     };
@@ -2486,6 +2486,9 @@ export interface components {
              */
             basisRevisionId: string;
         };
+        RenameCompetitor: {
+            name: string;
+        };
         ReportAction: {
             details: string[];
             /** Format: uuid */
@@ -3435,6 +3438,8 @@ export interface operations {
     list_answers: {
         parameters: {
             query?: {
+                /** @description Only answers to this project's prompts. */
+                projectId?: string;
                 /** @description Only answers to this prompt. */
                 promptId?: string;
                 /** @description One engine, for example `openai`. */
@@ -3447,6 +3452,8 @@ export interface operations {
                 cited?: boolean;
                 /** @description Only answers that mention this competitor. */
                 competitor?: string;
+                /** @description Only answers with this sentiment toward the brand, for example `positive`. */
+                sentiment?: string;
                 /** @description `true`: the whole answer text. The default is a short excerpt. */
                 full?: boolean;
                 /** @description Page size, 1 to 100. The default is 25. */
@@ -3800,17 +3807,36 @@ export interface operations {
     };
     remove_brand_competitor: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The project; newest when omitted */
+                projectId?: string;
+            };
             header?: never;
             path: {
-                /** @description Path parameter */
+                /** @description The competitor's name */
                 name: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3822,17 +3848,56 @@ export interface operations {
     };
     update_brand_competitor: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The project; newest when omitted */
+                projectId?: string;
+            };
             header?: never;
             path: {
-                /** @description Path parameter */
+                /** @description The competitor's current name */
                 name: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameCompetitor"];
+            };
+        };
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

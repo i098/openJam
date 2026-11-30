@@ -2,7 +2,7 @@
 
 use crate::analytics::find_project;
 use crate::auth::Principal;
-use crate::error::{ApiError, ApiErrorBody, Result};
+use crate::error::{ApiError, ApiErrorBody, Error, Result};
 use crate::state::AppState;
 use axum::{Json, extract::State};
 use chrono::{DateTime, Utc};
@@ -259,6 +259,128 @@ pub async fn add_brand_competitors(
         .await?;
     }
     tx.commit().await?;
+    list_brand_competitors(
+        State(state),
+        principal,
+        axum::extract::Query(BrandQuery {
+            project_id: Some(project.id),
+        }),
+    )
+    .await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameCompetitor {
+    pub name: String,
+}
+
+/// Rename a competitor. Recorded answers that named the old name move to the new one, so its
+/// history stays on one leaderboard row.
+#[utoipa::path(
+    patch, path = "/v1/brand/competitors/{name}", tag = "Brand", operation_id = "update_brand_competitor",
+    summary = "Rename a competitor", security(("bearerAuth" = [])),
+    params(
+        ("name" = String, Path, description = "The competitor's current name"),
+        ("projectId" = Option<Uuid>, Query, description = "The project; newest when omitted")
+    ),
+    request_body = RenameCompetitor,
+    responses(
+        (status = 200, body = CompetitorList),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody),
+        (status = 404, body = ApiErrorBody),
+        (status = 409, body = ApiErrorBody)
+    )
+)]
+pub async fn update_brand_competitor(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Path(old): axum::extract::Path<String>,
+    axum::extract::Query(query): axum::extract::Query<BrandQuery>,
+    Json(body): Json<RenameCompetitor>,
+) -> Result<Json<CompetitorList>> {
+    let project = find_project(&state, &principal, query.project_id).await?;
+    let name = body.name.trim();
+    if name.is_empty() || name.chars().count() > 120 {
+        return Err(ApiError::bad("name must be 1 to 120 characters"));
+    }
+    let mut tx = state.pool.begin().await?;
+    if name != old {
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM competitors WHERE project_id = $1 AND name = $2)",
+        )
+        .bind(project.id)
+        .bind(name)
+        .fetch_one(&mut *tx)
+        .await?;
+        if taken {
+            return Err(ApiError(Error::Conflict(format!(
+                "a competitor named {name} exists already"
+            ))));
+        }
+    }
+    let renamed =
+        sqlx::query("UPDATE competitors SET name = $3 WHERE project_id = $1 AND name = $2")
+            .bind(project.id)
+            .bind(&old)
+            .bind(name)
+            .execute(&mut *tx)
+            .await?;
+    if renamed.rows_affected() == 0 {
+        return Err(ApiError(Error::NotFound("competitor")));
+    }
+    sqlx::query(
+        "UPDATE answer_brands b SET name = $3
+         FROM answers a JOIN prompts p ON p.id = a.prompt_id
+         WHERE a.id = b.answer_id AND p.project_id = $1 AND b.name = $2 AND NOT b.owned
+           AND NOT EXISTS (SELECT 1 FROM answer_brands o WHERE o.answer_id = b.answer_id AND o.name = $3)",
+    )
+    .bind(project.id)
+    .bind(&old)
+    .bind(name)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    list_brand_competitors(
+        State(state),
+        principal,
+        axum::extract::Query(BrandQuery {
+            project_id: Some(project.id),
+        }),
+    )
+    .await
+}
+
+/// Stop tracking a competitor. Recorded answers keep naming it.
+#[utoipa::path(
+    delete, path = "/v1/brand/competitors/{name}", tag = "Brand", operation_id = "remove_brand_competitor",
+    summary = "Remove a competitor", security(("bearerAuth" = [])),
+    params(
+        ("name" = String, Path, description = "The competitor's name"),
+        ("projectId" = Option<Uuid>, Query, description = "The project; newest when omitted")
+    ),
+    responses(
+        (status = 200, body = CompetitorList),
+        (status = 401, body = ApiErrorBody),
+        (status = 404, body = ApiErrorBody)
+    )
+)]
+pub async fn remove_brand_competitor(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Path(name): axum::extract::Path<String>,
+    axum::extract::Query(query): axum::extract::Query<BrandQuery>,
+) -> Result<Json<CompetitorList>> {
+    let project = find_project(&state, &principal, query.project_id).await?;
+    let removed = sqlx::query("DELETE FROM competitors WHERE project_id = $1 AND name = $2")
+        .bind(project.id)
+        .bind(&name)
+        .execute(&state.pool)
+        .await?;
+    if removed.rows_affected() == 0 {
+        return Err(ApiError(Error::NotFound("competitor")));
+    }
     list_brand_competitors(
         State(state),
         principal,
