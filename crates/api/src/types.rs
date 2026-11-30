@@ -12,6 +12,12 @@ pub struct Me {
     pub project: Option<MeProject>,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateMe {
+    /// Up to 80 characters. Empty clears the name.
+    pub name: String,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MeUser {
     pub id: Uuid,

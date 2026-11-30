@@ -261,11 +261,33 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 const fail = (status: number, code: string, error: string) =>
   json({ error, code, request_id: crypto.randomUUID(), docs: 'https://example.test/docs' }, status)
 
+let userName: string | null = 'Demo owner'
 const me = () => ({
-  user: { id: 'u1', name: 'Demo owner', email: 'owner@example.test' },
+  user: { id: 'u1', name: userName, email: 'owner@example.test' },
   workspace_id: 'w1',
   project: projects[0] ? { id: projects[0].id, domain: projects[0].domain } : null,
 })
+
+type MockKey = {
+  id: string
+  name: string
+  keyPrefix: string
+  createdAt: string
+  lastUsedAt: string | null
+  revokedAt: string | null
+}
+const apiKeys: MockKey[] = empty
+  ? []
+  : [
+      {
+        id: 'c0000000-0000-4000-8000-000000000001',
+        name: 'CI deploy',
+        keyPrefix: 'sk_4f2a91c0',
+        createdAt: new Date(now - 12 * day).toISOString(),
+        lastUsedAt: new Date(now - day).toISOString(),
+        revokedAt: null,
+      },
+    ]
 
 type Body = {
   name?: string
@@ -391,6 +413,25 @@ function promptItem(prompt: Prompt, suffix: string | undefined, method: string, 
 
 const routes: Record<string, (ctx: Ctx) => Response> = {
   'GET /auth/me': () => json(me()),
+  'GET /v1/me': () => json(me()),
+  'PATCH /v1/me': ({ body }) => {
+    userName = body.name?.trim() || null
+    return json(me())
+  },
+  'GET /v1/api-keys': () => json({ keys: apiKeys }),
+  'POST /v1/api-keys': ({ body }) => {
+    const id = crypto.randomUUID()
+    const key = `sk_${id.replaceAll('-', '')}`
+    apiKeys.unshift({
+      id,
+      name: body.name ?? '',
+      keyPrefix: key.slice(0, 11),
+      createdAt: new Date().toISOString(),
+      lastUsedAt: null,
+      revokedAt: null,
+    })
+    return json({ id, key, keyPrefix: key.slice(0, 11) }, 201)
+  },
   'GET /v1/projects': () => json({ projects }),
   'POST /v1/projects': createProject,
   'GET /v1/brand': () => json({ ok: true }),
@@ -415,6 +456,13 @@ function handle(request: Request, body: Body): Response {
   const ctx = { url, body }
   const route = routes[`${method} ${url.pathname}`]
   if (route) return route(ctx)
+  const key = url.pathname.match(/^\/v1\/api-keys\/([^/]+)$/)
+  if (key && method === 'DELETE') {
+    const found = apiKeys.find((k) => k.id === key[1] && !k.revokedAt)
+    if (!found) return fail(404, 'not_found', 'No such api key.')
+    found.revokedAt = new Date().toISOString()
+    return new Response(null, { status: 204 })
+  }
   const match = url.pathname.match(/^\/v1\/prompts\/([^/]+)(\/answers|\/pause)?$/)
   if (!match) return fail(501, 'not_implemented', 'This route is not built yet.')
   const prompt = prompts.find((p) => p.id === match[1])

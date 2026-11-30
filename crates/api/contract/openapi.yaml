@@ -2186,6 +2186,44 @@ paths:
                 $ref: '#/components/schemas/ApiErrorBody'
       security:
       - bearerAuth: []
+    patch:
+      tags:
+      - Meta
+      summary: Change the signed-in user's name
+      operationId: update_me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMe'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
   /v1/notification-rules:
     get:
       tags:
@@ -6437,6 +6475,14 @@ components:
           description: '`insufficient_credits`, `agent_failed` or `failed`.'
         message:
           type: string
+    UpdateMe:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          description: Up to 80 characters. Empty clears the name.
     UpdateNotificationRule:
       type: object
       properties:
