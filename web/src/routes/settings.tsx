@@ -11,6 +11,7 @@ import { api, type Me, queryClient } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { cn } from '@/lib/cn'
 import { setTheme, type Theme, useTheme } from '@/lib/theme'
+import { BrandPage, ContextPage } from '@/routes/brand'
 import { NotificationsPage } from '@/routes/notifications'
 
 type ApiKeySummary = components['schemas']['ApiKeySummary']
@@ -35,6 +36,18 @@ const PAGES = {
     blurb: 'Choose how openJam looks on this device.',
     render: () => <AppearancePage />,
   },
+  brand: {
+    label: 'Brand profile',
+    icon: 'panel',
+    blurb: 'How agents describe your brand, and the competitors they compare you with.',
+    render: (me) => <BrandPage me={me} />,
+  },
+  context: {
+    label: 'Context',
+    icon: 'prompts',
+    blurb: 'Standing rules and background text that every agent run reads.',
+    render: (me) => <ContextPage me={me} />,
+  },
   developer: {
     label: 'Developer',
     icon: 'code',
@@ -50,7 +63,7 @@ export type SettingsPage = keyof typeof PAGES
 
 const GROUPS: { label: string; pages: SettingsPage[] }[] = [
   { label: 'User', pages: ['account', 'notifications', 'appearance'] },
-  { label: 'Workspace', pages: ['developer'] },
+  { label: 'Workspace', pages: ['brand', 'context', 'developer'] },
 ]
 
 export function validateSettingsSearch(s: Record<string, unknown>): {
@@ -63,7 +76,8 @@ export function validateSettingsSearch(s: Record<string, unknown>): {
   }
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled])'
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
 
 export function SettingsModal({ page, me }: { page: SettingsPage; me: Me }) {
   const navigate = useNavigate()

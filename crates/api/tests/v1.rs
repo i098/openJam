@@ -311,6 +311,54 @@ async fn brand_prompts_and_scan(pool: PgPool) {
     assert_eq!(body["version"], 1, "first version: {body}");
     assert_eq!(body["positioning"], "Fast bikes");
 
+    // Context fields save on top of version 1 and keep the fields left out.
+    let (status, _, body) = send(
+        &app,
+        call(
+            "PATCH",
+            "/v1/brand",
+            json!({"baseVersion":1,"tone":"Plain","preferences":"No emoji","briefing":"Long text"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "context: {body}");
+    assert_eq!(body["version"], 2);
+    assert_eq!(body["positioning"], "Fast bikes");
+    assert_eq!(body["briefing"], "Long text");
+
+    // A save from a stale version fails and changes nothing.
+    let (status, _, body) = send(
+        &app,
+        call("PATCH", "/v1/brand", json!({"baseVersion":1,"tone":"Loud"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "stale save: {body}");
+    let (_, _, body) = send(&app, call("GET", "/v1/brand", Value::Null)).await;
+    assert_eq!(body["version"], 2);
+    assert_eq!(body["tone"], "Plain");
+
+    // An empty string clears a field; a field over its limit is refused.
+    let (_, _, body) = send(
+        &app,
+        call(
+            "PATCH",
+            "/v1/brand",
+            json!({"baseVersion":2,"preferences":""}),
+        ),
+    )
+    .await;
+    assert_eq!(body["preferences"], Value::Null, "cleared: {body}");
+    let (status, _, _) = send(
+        &app,
+        call(
+            "PATCH",
+            "/v1/brand",
+            json!({"preferences":"x".repeat(3001)}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
     let (status, _, body) = send(
         &app,
         call(

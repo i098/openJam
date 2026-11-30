@@ -1827,11 +1827,17 @@ export interface components {
         };
         BrandProfile: {
             audience?: string | null;
+            /** @description Long background text agents read before they write, at most 50,000 characters. */
+            briefing?: string | null;
             competitorRoster: components["schemas"]["BrandCompetitor"][];
             /** @description The competitor names, in the order they were added. */
             competitors: string[];
             positioning?: string | null;
+            /** @description Short standing instructions for every agent run, at most 3,000 characters. */
+            preferences?: string | null;
             productDescription?: string | null;
+            /** @description The brand voice agents write in. */
+            tone?: string | null;
             /**
              * Format: int32
              * @description 0 when the brand profile has no saved version yet.
@@ -1840,10 +1846,14 @@ export interface components {
         };
         BrandVoice: {
             audience?: string | null;
+            /** @description Context settings: the long background text agents read before they write. */
+            briefing?: string | null;
             contentStyle?: string | null;
             excludedTopics: string[];
             name: string;
             positioning?: string | null;
+            /** @description Context settings: short standing instructions for every agent run. */
+            preferences?: string | null;
             productDescription?: string | null;
             tone?: string | null;
         };
@@ -2716,8 +2726,17 @@ export interface components {
         };
         UpdateBrand: {
             audience?: string | null;
+            /**
+             * Format: int32
+             * @description The version the edit started from. When it is not the newest version, the save fails
+             *     with 409 and nothing changes.
+             */
+            baseVersion?: number | null;
+            briefing?: string | null;
             positioning?: string | null;
+            preferences?: string | null;
             productDescription?: string | null;
+            tone?: string | null;
         };
         UpdateFailure: {
             /** Format: date-time */
@@ -3798,6 +3817,14 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

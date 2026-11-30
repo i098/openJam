@@ -1007,6 +1007,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
       security:
       - bearerAuth: []
   /v1/brand/competitors:
@@ -4782,6 +4788,11 @@ components:
           type:
           - string
           - 'null'
+        briefing:
+          type:
+          - string
+          - 'null'
+          description: Long background text agents read before they write, at most 50,000 characters.
         competitorRoster:
           type: array
           items:
@@ -4795,10 +4806,20 @@ components:
           type:
           - string
           - 'null'
+        preferences:
+          type:
+          - string
+          - 'null'
+          description: Short standing instructions for every agent run, at most 3,000 characters.
         productDescription:
           type:
           - string
           - 'null'
+        tone:
+          type:
+          - string
+          - 'null'
+          description: The brand voice agents write in.
         version:
           type: integer
           format: int32
@@ -4813,6 +4834,11 @@ components:
           type:
           - string
           - 'null'
+        briefing:
+          type:
+          - string
+          - 'null'
+          description: 'Context settings: the long background text agents read before they write.'
         contentStyle:
           type:
           - string
@@ -4827,6 +4853,11 @@ components:
           type:
           - string
           - 'null'
+        preferences:
+          type:
+          - string
+          - 'null'
+          description: 'Context settings: short standing instructions for every agent run.'
         productDescription:
           type:
           - string
@@ -6801,11 +6832,31 @@ components:
           type:
           - string
           - 'null'
+        baseVersion:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: |-
+            The version the edit started from. When it is not the newest version, the save fails
+            with 409 and nothing changes.
+        briefing:
+          type:
+          - string
+          - 'null'
         positioning:
           type:
           - string
           - 'null'
+        preferences:
+          type:
+          - string
+          - 'null'
         productDescription:
+          type:
+          - string
+          - 'null'
+        tone:
           type:
           - string
           - 'null'

@@ -27,6 +27,12 @@ pub struct BrandProfile {
     pub positioning: Option<String>,
     pub audience: Option<String>,
     pub product_description: Option<String>,
+    /// The brand voice agents write in.
+    pub tone: Option<String>,
+    /// Short standing instructions for every agent run, at most 3,000 characters.
+    pub preferences: Option<String>,
+    /// Long background text agents read before they write, at most 50,000 characters.
+    pub briefing: Option<String>,
     /// The competitor names, in the order they were added.
     pub competitors: Vec<String>,
     pub competitor_roster: Vec<BrandCompetitor>,
@@ -38,6 +44,12 @@ pub struct UpdateBrand {
     pub positioning: Option<String>,
     pub audience: Option<String>,
     pub product_description: Option<String>,
+    pub tone: Option<String>,
+    pub preferences: Option<String>,
+    pub briefing: Option<String>,
+    /// The version the edit started from. When it is not the newest version, the save fails
+    /// with 409 and nothing changes.
+    pub base_version: Option<i32>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -91,22 +103,34 @@ pub async fn get_brand(
     axum::extract::Query(query): axum::extract::Query<BrandQuery>,
 ) -> Result<Json<BrandProfile>> {
     let project = find_project(&state, &principal, query.project_id).await?;
-    type Row = (i32, Option<String>, Option<String>, Option<String>);
+    type Row = (
+        i32,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
     let row: Option<Row> = sqlx::query_as(
-        "SELECT version, positioning, audience, product_description FROM brand_profiles
+        "SELECT version, positioning, audience, product_description, tone, preferences, briefing
+         FROM brand_profiles
          WHERE project_id = $1 ORDER BY version DESC LIMIT 1",
     )
     .bind(project.id)
     .fetch_optional(&state.pool)
     .await?;
     let roster = roster(&state, project.id).await?;
-    let (version, positioning, audience, product_description) =
-        row.unwrap_or((0, None, None, None));
+    let (version, positioning, audience, product_description, tone, preferences, briefing) =
+        row.unwrap_or_default();
     Ok(Json(BrandProfile {
         version,
         positioning,
         audience,
         product_description,
+        tone,
+        preferences,
+        briefing,
         competitors: roster.iter().map(|c| c.name.clone()).collect(),
         competitor_roster: roster,
     }))
@@ -119,7 +143,8 @@ pub struct BrandQuery {
     pub project_id: Option<Uuid>,
 }
 
-/// Save a new brand profile version. Fields left out keep their last value.
+/// Save a new brand profile version. Fields left out keep their last value; an empty string
+/// clears a field.
 #[utoipa::path(
     patch, path = "/v1/brand", tag = "Brand", operation_id = "update_brand",
     summary = "Update the brand profile", security(("bearerAuth" = [])),
@@ -128,7 +153,8 @@ pub struct BrandQuery {
     responses(
         (status = 200, body = BrandProfile),
         (status = 400, body = ApiErrorBody),
-        (status = 401, body = ApiErrorBody)
+        (status = 401, body = ApiErrorBody),
+        (status = 409, body = ApiErrorBody)
     )
 )]
 pub async fn update_brand(
@@ -138,46 +164,65 @@ pub async fn update_brand(
     Json(body): Json<UpdateBrand>,
 ) -> Result<Json<BrandProfile>> {
     let project = find_project(&state, &principal, query.project_id).await?;
-    for value in [&body.positioning, &body.audience, &body.product_description]
-        .into_iter()
-        .flatten()
-    {
-        if value.chars().count() > 2000 {
-            return Err(ApiError::bad(
-                "a brand field is longer than 2000 characters",
-            ));
+    let limits = [
+        ("positioning", &body.positioning, 2000),
+        ("audience", &body.audience, 2000),
+        ("productDescription", &body.product_description, 2000),
+        ("tone", &body.tone, 2000),
+        ("preferences", &body.preferences, 3000),
+        ("briefing", &body.briefing, 50_000),
+    ];
+    for (name, value, max) in limits {
+        if value.as_ref().is_some_and(|v| v.chars().count() > max) {
+            return Err(ApiError::bad(format!(
+                "{name} is longer than {max} characters"
+            )));
         }
     }
-    sqlx::query(
-        "INSERT INTO brand_profiles
-             (project_id, version, positioning, audience, product_description)
-         VALUES ($1,
-                COALESCE((SELECT MAX(version) FROM brand_profiles WHERE project_id = $1), 0) + 1,
-                COALESCE($2, (SELECT positioning FROM brand_profiles
-                              WHERE project_id = $1 ORDER BY version DESC LIMIT 1)),
-                COALESCE($3, (SELECT audience FROM brand_profiles
-                              WHERE project_id = $1 ORDER BY version DESC LIMIT 1)),
-                COALESCE($4, (SELECT product_description FROM brand_profiles
-                              WHERE project_id = $1 ORDER BY version DESC LIMIT 1)))",
+    let trim = |v: Option<String>| v.map(|s| s.trim().to_owned());
+    // One statement: the version check and the insert see the same newest row.
+    let saved = sqlx::query(
+        "WITH prev AS (SELECT * FROM brand_profiles WHERE project_id = $1
+                       ORDER BY version DESC LIMIT 1)
+         INSERT INTO brand_profiles
+             (project_id, version, positioning, audience, product_description, tone,
+              content_style, excluded_topics, not_confused_with, preferences, briefing)
+         SELECT $1, COALESCE(p.version, 0) + 1,
+                CASE WHEN $2::text IS NULL THEN p.positioning ELSE NULLIF($2, '') END,
+                CASE WHEN $3::text IS NULL THEN p.audience ELSE NULLIF($3, '') END,
+                CASE WHEN $4::text IS NULL THEN p.product_description ELSE NULLIF($4, '') END,
+                CASE WHEN $5::text IS NULL THEN p.tone ELSE NULLIF($5, '') END,
+                p.content_style,
+                COALESCE(p.excluded_topics, '{}'),
+                COALESCE(p.not_confused_with, '{}'),
+                CASE WHEN $6::text IS NULL THEN p.preferences ELSE NULLIF($6, '') END,
+                CASE WHEN $7::text IS NULL THEN p.briefing ELSE NULLIF($7, '') END
+         FROM (SELECT 1) one LEFT JOIN prev p ON true
+         WHERE $8::int IS NULL OR COALESCE(p.version, 0) = $8",
     )
     .bind(project.id)
-    .bind(
-        body.positioning
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty()),
-    )
-    .bind(
-        body.audience
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty()),
-    )
-    .bind(
-        body.product_description
-            .map(|s| s.trim().to_owned())
-            .filter(|s| !s.is_empty()),
-    )
+    .bind(trim(body.positioning))
+    .bind(trim(body.audience))
+    .bind(trim(body.product_description))
+    .bind(trim(body.tone))
+    .bind(trim(body.preferences))
+    .bind(trim(body.briefing))
+    .bind(body.base_version)
     .execute(&state.pool)
-    .await?;
+    .await;
+    let conflict = || {
+        ApiError(Error::Conflict(
+            "the brand profile changed since you opened it; reload to see the newest version"
+                .to_owned(),
+        ))
+    };
+    match saved {
+        // A parallel save took the same version number first.
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => return Err(conflict()),
+        Err(e) => return Err(e.into()),
+        Ok(done) if done.rows_affected() == 0 => return Err(conflict()),
+        Ok(_) => {}
+    }
     let profile = get_brand(
         State(state),
         principal,
