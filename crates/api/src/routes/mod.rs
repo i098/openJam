@@ -79,7 +79,8 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         ))
         .routes(utoipa_axum::routes!(notifications::list_notification_rules))
         .routes(utoipa_axum::routes!(
-            notifications::update_notification_rule
+            notifications::update_notification_rule,
+            notifications::delete_notification_rule
         ))
         .routes(utoipa_axum::routes!(notifications::list_notifications))
         .routes(utoipa_axum::routes!(notifications::mark_notifications_read))

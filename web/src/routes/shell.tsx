@@ -14,6 +14,7 @@ import { api, type Me, type ProjectSummary, queryClient, session } from '@/lib/a
 import { cn } from '@/lib/cn'
 import { setTheme, type Theme, useTheme } from '@/lib/theme'
 import { rootRoute } from '@/router'
+import { Inbox } from '@/routes/notifications'
 import { SettingsModal, validateSettingsSearch } from '@/routes/settings'
 
 /** Loads the session, or sends the visitor to the sign-in page. */
@@ -195,7 +196,7 @@ function Shell() {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-10 items-center gap-2 border-b border-border px-3 md:px-4">
+        <div className="relative z-10 flex h-10 items-center gap-2 border-b border-border px-3 md:px-4">
           <button
             type="button"
             aria-label="Open navigation"
@@ -230,6 +231,9 @@ function Shell() {
               ))}
             </ol>
           </nav>
+          <div className="ml-auto">
+            <Inbox />
+          </div>
         </div>
         <main className="mx-auto w-full max-w-[1348px] px-4 py-6 sm:px-12 sm:py-8">
           <Outlet />
