@@ -114,6 +114,60 @@ async fn signup_key_and_projects(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn rename_self(pool: PgPool) {
+    let app = app(pool);
+    let (_, cookie, _) = send(
+        &app,
+        json_request(
+            "POST",
+            "/auth/signup",
+            json!({"email":"a@b.co","password":"hunter22","name":"A"}),
+        ),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let patch = |name: &str| {
+        let mut request = json_request("PATCH", "/v1/me", json!({ "name": name }));
+        request
+            .headers_mut()
+            .insert(header::COOKIE, cookie.parse().unwrap());
+        request
+    };
+
+    let (status, _, body) = send(&app, patch("  Ada  ")).await;
+    assert_eq!(status, StatusCode::OK, "rename: {body}");
+    assert_eq!(body["user"]["name"], "Ada");
+    let me = Request::builder()
+        .uri("/auth/me")
+        .header(header::COOKIE, &cookie)
+        .body(Body::empty())
+        .unwrap();
+    let (_, _, body) = send(&app, me).await;
+    assert_eq!(body["user"]["name"], "Ada", "the new name persists");
+
+    let (status, _, body) = send(&app, patch(&"x".repeat(81))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "too long: {body}");
+    let (status, _, body) = send(&app, patch(" ")).await;
+    assert_eq!(status, StatusCode::OK, "clear: {body}");
+    assert_eq!(body["user"]["name"], json!(null));
+
+    let mut create = json_request("POST", "/v1/api-keys", json!({"name":"k"}));
+    create
+        .headers_mut()
+        .insert(header::COOKIE, cookie.parse().unwrap());
+    let (_, _, body) = send(&app, create).await;
+    let mut by_key = json_request("PATCH", "/v1/me", json!({"name":"Bot"}));
+    by_key.headers_mut().insert(
+        header::AUTHORIZATION,
+        format!("Bearer {}", body["key"].as_str().unwrap())
+            .parse()
+            .unwrap(),
+    );
+    let (status, _, body) = send(&app, by_key).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "key cannot rename: {body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn rejects_bad_requests(pool: PgPool) {
     let app = app(pool);
 

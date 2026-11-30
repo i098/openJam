@@ -1,4 +1,4 @@
-use crate::error::Result;
+use crate::error::{ApiError, Error, Result};
 use crate::{auth::Principal, error::ApiErrorBody, state::AppState, types::*};
 use axum::{Json, extract::State};
 
@@ -10,6 +10,39 @@ use axum::{Json, extract::State};
 )]
 pub async fn get_me(State(state): State<AppState>, principal: Principal) -> Result<Json<Me>> {
     Ok(Json(principal.me(&state.pool).await?))
+}
+
+/// Rename the signed-in user. An empty name clears it. An API key cannot rename its owner.
+#[utoipa::path(
+    patch, path = "/v1/me", tag = "Meta", operation_id = "update_me",
+    summary = "Change the signed-in user's name", security(("bearerAuth" = [])), request_body = UpdateMe,
+    responses(
+        (status = 200, body = Me),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody),
+        (status = 403, body = ApiErrorBody)
+    )
+)]
+pub async fn update_me(
+    State(state): State<AppState>,
+    principal: Principal,
+    Json(body): Json<UpdateMe>,
+) -> Result<Json<Me>> {
+    if matches!(principal, Principal::Key(_)) {
+        return Err(ApiError(Error::ForbiddenForApiKey));
+    }
+    let name = body.name.trim();
+    if name.chars().count() > 80 {
+        return Err(ApiError::bad("name must be at most 80 characters"));
+    }
+    sqlx::query("UPDATE users SET name = NULLIF($2, '') WHERE id = $1")
+        .bind(principal.user_id())
+        .bind(name)
+        .execute(&state.pool)
+        .await?;
+    let mut me = principal.me(&state.pool).await?;
+    me.user.name = (!name.is_empty()).then(|| name.to_string());
+    Ok(Json(me))
 }
 
 /// The usage ledger: scans today and cost, with the optional daily scan cap.

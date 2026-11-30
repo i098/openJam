@@ -21,7 +21,7 @@ use utoipa_axum::router::OpenApiRouter;
 pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
     let builder: OpenApiRouter<AppState> = OpenApiRouter::new();
     let (router, mut openapi) = builder
-        .routes(utoipa_axum::routes!(meta::get_me))
+        .routes(utoipa_axum::routes!(meta::get_me, meta::update_me))
         .routes(utoipa_axum::routes!(meta::get_usage))
         .routes(utoipa_axum::routes!(
             projects::list_projects,

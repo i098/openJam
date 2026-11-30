@@ -9,10 +9,12 @@ import {
   useRouterState,
 } from '@tanstack/react-router'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Icon, type IconName } from '@/components/ui/icon'
 import { api, type Me, type ProjectSummary, queryClient, session } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { setTheme, type Theme, useTheme } from '@/lib/theme'
 import { rootRoute } from '@/router'
+import { SettingsModal, validateSettingsSearch } from '@/routes/settings'
 
 /** Loads the session, or sends the visitor to the sign-in page. */
 export async function requireSession(): Promise<Me> {
@@ -37,47 +39,17 @@ export const indexRoute = createRoute({
 export const shellRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: 'shell',
+  validateSearch: validateSettingsSearch,
   loader: requireSession,
   component: Shell,
 })
 
 const COLLAPSE_KEY = 'sidebar'
 
-const icons = {
-  dashboard: 'M3 3h7v7H3zM14 3h7v4h-7zM14 11h7v10h-7zM3 14h7v7H3z',
-  prompts: 'M4 5h16M4 12h16M4 19h10',
-  panel: 'M3 4h18v16H3zM9 4v16',
-  menu: 'M4 6h16M4 12h16M4 18h16',
-  chevron: 'm6 9 6 6 6-6',
-  plus: 'M12 5v14M5 12h14',
-  logout: 'M9 21H5V3h4M16 17l5-5-5-5M21 12H9',
-  check: 'M5 12l5 5L20 7',
-  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5',
-  moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
-  system: 'M3 4h18v12H3zM8 20h8M12 16v4',
-} as const
-
-function Icon({ name, className }: { name: keyof typeof icons; className?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={cn('size-4 shrink-0', className)}
-    >
-      <path d={icons[name]} />
-    </svg>
-  )
-}
-
 const navLink =
   'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm hover:bg-primary-soft aria-[current=page]:bg-primary-soft aria-[current=page]:font-medium aria-[current=page]:text-foreground'
 
-const THEMES: { id: Theme; label: string; icon: keyof typeof icons }[] = [
+const THEMES: { id: Theme; label: string; icon: IconName }[] = [
   { id: 'light', label: 'Light', icon: 'sun' },
   { id: 'dark', label: 'Dark', icon: 'moon' },
   { id: 'system', label: 'System', icon: 'system' },
@@ -88,6 +60,9 @@ function Shell() {
   const { projectId } = useParams({ strict: false })
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const navigate = useNavigate()
+  const settings = shellRoute.useSearch({
+    select: (s) => (s.settings ? (s.page ?? 'account') : null),
+  })
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const [drawer, setDrawer] = useState(false)
   const projects = useQuery({
@@ -247,6 +222,7 @@ function Shell() {
           <Outlet />
         </main>
       </div>
+      {settings && <SettingsModal page={settings} me={me} />}
     </div>
   )
 }
@@ -311,6 +287,18 @@ function UserMenu({
               </MenuButton>
             ))}
           </fieldset>
+          <div className="border-t border-border py-1">
+            <Link
+              to="."
+              search={(prev) => ({ ...prev, settings: true, page: 'account' })}
+              role="menuitem"
+              className={item}
+              onClick={() => setOpen(false)}
+            >
+              <Icon name="settings" />
+              Settings
+            </Link>
+          </div>
           <div className="border-t border-border pt-1">
             <button
               type="button"
