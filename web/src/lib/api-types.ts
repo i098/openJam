@@ -701,9 +701,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get /v1/engines (not built yet) */
+        /** List engines */
         get: operations["get_engines"];
-        /** Put /v1/engines (not built yet) */
+        /** Set or remove an engine API key */
         put: operations["put_engines"];
         post?: never;
         delete?: never;
@@ -2132,6 +2132,29 @@ export interface components {
             basisRevisionId: string;
             /** @description What to change, at most 4000 characters. */
             instruction: string;
+        };
+        EngineKeyChange: {
+            /** @description The new API key, which replaces the current one. `null` removes the key. */
+            key?: string | null;
+            provider: components["schemas"]["EngineProvider"];
+        };
+        EngineList: {
+            engines: components["schemas"]["EngineState"][];
+        };
+        /**
+         * @description The engines the chat and the site draft use.
+         * @enum {string}
+         */
+        EngineProvider: "openai" | "claude";
+        EngineState: {
+            /** @description True when the workspace has an API key for this provider. */
+            hasKey: boolean;
+            /**
+             * Format: date-time
+             * @description When the key was added.
+             */
+            keyAddedAt?: string | null;
+            provider: components["schemas"]["EngineProvider"];
         };
         EvidencePrompt: {
             /** @description `absent` (the brand is in no answer) or `weak`. */
@@ -5108,7 +5131,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5125,9 +5164,45 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngineKeyChange"];
+            };
+        };
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -27,6 +27,7 @@ fn app(pool: PgPool) -> Router {
         config: Arc::new(config),
         github: None,
         chat: None,
+        engines: None,
     })
 }
 
@@ -549,4 +550,89 @@ async fn site_draft_needs_a_model_account(pool: PgPool) {
     let (status, _, body) = send(&app, call("GET", &uri, json!(null))).await;
     assert_eq!(status, StatusCode::OK, "poll: {body}");
     assert_eq!(body["status"], "queued");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn engine_keys_are_sealed_and_never_returned(pool: PgPool) {
+    use openjam_engines::{pool::Pool, secrets::Keyring};
+    let keyring = Arc::new(Keyring::generate().0);
+    // `app` has no engine pool; this test needs one.
+    let app = router(AppState {
+        pool: pool.clone(),
+        config: Arc::new(Config {
+            database_url: "unused in tests".into(),
+            bind: "127.0.0.1:0".into(),
+            allow_signup: true,
+            cookie_secure: false,
+            session_days: 30,
+            scan_cap_per_day: None,
+        }),
+        github: None,
+        chat: None,
+        engines: Some(Pool::new(pool.clone(), keyring.clone())),
+    });
+    let (_, cookie, _) = send(
+        &app,
+        json_request(
+            "POST",
+            "/auth/signup",
+            json!({"email":"a@b.co","password":"hunter22"}),
+        ),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let call = |method: &str, body: Value| {
+        let mut request = json_request(method, "/v1/engines", body);
+        request
+            .headers_mut()
+            .insert(header::COOKIE, cookie.parse().unwrap());
+        request
+    };
+
+    let (status, _, body) = send(&app, call("GET", json!(null))).await;
+    assert_eq!(status, StatusCode::OK, "list: {body}");
+    assert_eq!(body["engines"][0]["provider"], "openai");
+    assert_eq!(body["engines"][0]["hasKey"], false);
+    assert_eq!(body["engines"][1]["provider"], "claude");
+
+    let secret = "sk-test-secret-123";
+    let (status, _, body) = send(
+        &app,
+        call(
+            "PUT",
+            json!({"provider":"claude","key":format!(" {secret} ")}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "add: {body}");
+    assert_eq!(body["engines"][1]["hasKey"], true);
+    assert_eq!(body["engines"][0]["hasKey"], false);
+    assert!(!body.to_string().contains(secret), "key leaked: {body}");
+
+    // Replace: one key row, sealed, and it opens to the new value.
+    send(
+        &app,
+        call("PUT", json!({"provider":"claude","key":"sk-second"})),
+    )
+    .await;
+    let rows: Vec<(uuid::Uuid, Vec<u8>)> =
+        sqlx::query_as("SELECT id, credential_ciphertext FROM engine_accounts WHERE mode = 'key'")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(rows.len(), 1, "replace keeps one key");
+    assert!(!String::from_utf8_lossy(&rows[0].1).contains("sk-second"));
+    assert_eq!(
+        keyring.open_string(rows[0].0, &rows[0].1).unwrap().expose(),
+        "sk-second"
+    );
+
+    let (status, _, body) = send(&app, call("PUT", json!({"provider":"claude","key":"a b"}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "spaces: {body}");
+    let (status, _, body) = send(&app, call("PUT", json!({"provider":"gemini","key":"x"}))).await;
+    assert!(status.is_client_error(), "unknown provider: {body}");
+
+    let (status, _, body) = send(&app, call("PUT", json!({"provider":"claude","key":null}))).await;
+    assert_eq!(status, StatusCode::OK, "remove: {body}");
+    assert_eq!(body["engines"][1]["hasKey"], false);
 }

@@ -2154,10 +2154,22 @@ paths:
     get:
       tags:
       - Engines
-      summary: Get /v1/engines (not built yet)
+      summary: List engines
       operationId: get_engines
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineList'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
           description: ''
           content:
             application/json:
@@ -2168,10 +2180,40 @@ paths:
     put:
       tags:
       - Engines
-      summary: Put /v1/engines (not built yet)
+      summary: Set or remove an engine API key
       operationId: put_engines
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EngineKeyChange'
+        required: true
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineList'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
           description: ''
           content:
             application/json:
@@ -5512,6 +5554,50 @@ components:
         instruction:
           type: string
           description: What to change, at most 4000 characters.
+    EngineKeyChange:
+      type: object
+      required:
+      - provider
+      properties:
+        key:
+          type:
+          - string
+          - 'null'
+          description: The new API key, which replaces the current one. `null` removes the key.
+        provider:
+          $ref: '#/components/schemas/EngineProvider'
+    EngineList:
+      type: object
+      required:
+      - engines
+      properties:
+        engines:
+          type: array
+          items:
+            $ref: '#/components/schemas/EngineState'
+    EngineProvider:
+      type: string
+      description: The engines the chat and the site draft use.
+      enum:
+      - openai
+      - claude
+    EngineState:
+      type: object
+      required:
+      - provider
+      - hasKey
+      properties:
+        hasKey:
+          type: boolean
+          description: True when the workspace has an API key for this provider.
+        keyAddedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When the key was added.
+        provider:
+          $ref: '#/components/schemas/EngineProvider'
     EvidencePrompt:
       type: object
       required:

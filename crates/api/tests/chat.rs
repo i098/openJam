@@ -63,6 +63,7 @@ fn app(pool: PgPool, chat: Option<Arc<dyn ChatModel>>) -> Router {
         }),
         github: None,
         chat,
+        engines: None,
     })
 }
 
