@@ -10,6 +10,7 @@ import { ChoiceMenu, Popover } from '@/components/ui/popover'
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { cn } from '@/lib/cn'
+import { STATUS_LABELS, STATUS_TONES } from '@/lib/views'
 import { ago } from '@/routes/analytics/overview'
 import { shellRoute } from '@/routes/shell'
 
@@ -27,26 +28,9 @@ const KINDS = [
 ] as const
 type Kind = (typeof KINDS)[number]['id']
 
-export const STATUS_LABELS: Record<string, string> = {
-  suggested: 'To do',
-  in_progress: 'Started',
-  sent: 'Sent',
-  done: 'Done',
-  verified: 'Verified',
-  unverified: 'Not verified',
-  dismissed: 'Dismissed',
-  superseded: 'Replaced',
-}
 type Status = keyof typeof STATUS_LABELS
 // The default view leaves out dismissed and replaced actions.
 const OPEN = Object.keys(STATUS_LABELS).filter((s) => s !== 'dismissed' && s !== 'superseded')
-export const STATUS_TONES: Record<string, 'neutral' | 'warn'> = {
-  suggested: 'neutral',
-  dismissed: 'neutral',
-  superseded: 'neutral',
-  unverified: 'warn',
-}
-
 /** Actions per kind, plus `all`, so each tab shows its count before you open it. */
 function kindCounts(actions: Action[]): Record<string, number> {
   const counts: Record<string, number> = { all: actions.length }

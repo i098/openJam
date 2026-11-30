@@ -9,8 +9,8 @@ import { Card, Loading, Pill, Problem } from '@/components/ui/kit'
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { lineDiff } from '@/lib/diff'
+import { STATUS_LABELS, STATUS_TONES } from '@/lib/views'
 import { ago } from '@/routes/analytics/overview'
-import { STATUS_LABELS, STATUS_TONES } from '@/routes/plan'
 import { shellRoute } from '@/routes/shell'
 
 type ActionDetail = components['schemas']['ActionDetail']
