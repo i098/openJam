@@ -515,6 +515,103 @@ const PAGES = (
   ),
 }))
 
+// Content plan: [kind, impact, status, title, why]. A research run takes 20 s here, not ten minutes.
+const actions = (
+  [
+    [
+      'new_page',
+      'high',
+      'suggested',
+      'Publish a gravel bike sizing guide',
+      'Sizing prompts cite three rival guides and none of ours.',
+    ],
+    [
+      'outreach',
+      'high',
+      'suggested',
+      'Ask bikeradar.com to add Northwind to its best gravel bikes list',
+      'The list is cited 41 times and names every rival.',
+    ],
+    [
+      'page_edit',
+      'high',
+      'in_progress',
+      'Add a comparison table to the Ridgeline 2 page',
+      'Answers compare frame weight, and our page has no numbers.',
+    ],
+    [
+      'technical',
+      'medium',
+      'suggested',
+      'Publish /llms.txt',
+      'The file returns 404, so engines read the homepage only.',
+    ],
+    [
+      'community',
+      'medium',
+      'suggested',
+      'Answer the r/gravelcycling thread on budget frames',
+      'The thread is cited 12 times and never names Northwind.',
+    ],
+    [
+      'new_page',
+      'medium',
+      'done',
+      'Publish a carbon vs aluminium explainer',
+      'Material prompts send answers to a rival blog post.',
+    ],
+    [
+      'outreach',
+      'low',
+      'dismissed',
+      'Pitch cyclingweekly.com for its commuter roundup',
+      'The roundup is cited in 4 answers.',
+    ],
+  ] as const
+)
+  .map(([kind, impact, status, title, why], i) => ({
+    id: `00000000-0000-4000-8000-00000000000${i}`,
+    kind,
+    impact,
+    status: status as string,
+    title,
+    why,
+    problem: why,
+    nextStep: status === 'done' ? 'Jam checks the page' : 'Copy the prompt to your agent',
+    rank: i + 1,
+    executableByJam: false,
+    lastSeenAt: new Date(now - day).toISOString(),
+  }))
+  .filter(() => !empty)
+const research = { finishedAt: now - 5 * day, inFlightAt: 0 }
+function researchState() {
+  if (research.inFlightAt && Date.now() - research.inFlightAt > 20_000) {
+    research.finishedAt = Date.now()
+    research.inFlightAt = 0
+  }
+  const at = (t: number) => new Date(t).toISOString()
+  return {
+    state: research.inFlightAt ? 'running' : 'done',
+    inFlight: research.inFlightAt
+      ? { requestId: 'mock-run', kind: 'manual', requestedAt: at(research.inFlightAt) }
+      : null,
+    latest: {
+      requestId: 'mock-latest',
+      kind: 'manual',
+      outcome: 'success',
+      requestedAt: at(research.finishedAt),
+      finishedAt: at(research.finishedAt),
+    },
+    manual: {
+      eligible: !research.inFlightAt,
+      free: true,
+      credits: 0,
+      blockedBy: research.inFlightAt ? 'in_progress' : null,
+    },
+    automaticTopUp: { eligibleNow: false, notBefore: null },
+  }
+}
+
 const routes: Record<string, (ctx: Ctx) => Response> = {
   'GET /auth/me': () => json(me()),
   'GET /v1/me': () => json(me()),
@@ -563,6 +660,26 @@ const routes: Record<string, (ctx: Ctx) => Response> = {
   'GET /v1/prompts': listPrompts,
   'POST /v1/prompts': addPrompt,
   'POST /v1/prompts/bulk': bulkPrompts,
+  'GET /v1/actions': ({ url }) => {
+    const wanted = url.searchParams.get('status')?.split(',')
+    const countsByStatus: Record<string, number> = {}
+    for (const a of actions) countsByStatus[a.status] = (countsByStatus[a.status] ?? 0) + 1
+    const rows = actions.filter((a) => !wanted || wanted.includes(a.status))
+    return json({
+      actions: rows,
+      countsByStatus,
+      pageInfo: { limit: 100, hasNextPage: false, nextCursor: null, totalCount: rows.length },
+    })
+  },
+  'GET /v1/research': () => json(researchState()),
+  'POST /v1/research-requests': () => {
+    if (research.inFlightAt) return fail(409, 'conflict', 'A research run is already in flight.')
+    research.inFlightAt = Date.now()
+    return json(
+      { status: 'accepted', requestId: crypto.randomUUID(), charged: false, credits: 0 },
+      202,
+    )
+  },
 }
 
 function handle(request: Request, body: Body): Response {
@@ -581,6 +698,13 @@ function handle(request: Request, body: Body): Response {
     if (!found) return fail(404, 'not_found', 'No such api key.')
     found.revokedAt = new Date().toISOString()
     return new Response(null, { status: 204 })
+  }
+  const act = url.pathname.match(/^\/v1\/actions\/([^/]+)\/(start|completion|dismissal)$/)
+  const acted = act && method === 'POST' && actions.find((a) => a.id === act[1])
+  if (acted && act) {
+    const next: Record<string, string> = { start: 'in_progress', completion: 'done' }
+    acted.status = next[act[2]] ?? 'dismissed'
+    return json({ status: acted.status })
   }
   const pinned = url.pathname.match(/^\/v1\/brand\/competitors\/([^/]+)$/)
   if (pinned) {
