@@ -23,6 +23,12 @@ const RIVALS = [
   { key: 'trek', name: 'Trek', domain: 'trekbikes.com', isOwned: false },
   { key: 'specialized', name: 'Specialized', domain: 'specialized.com', isOwned: false },
 ]
+let competitors = RIVALS.map((b) => ({
+  name: b.name,
+  domain: b.domain as string | null,
+  aliases: [] as string[],
+  pinnedAt: new Date(now - 20 * day).toISOString() as string | null,
+}))
 const BRANDS = [OWNED, ...RIVALS]
 const PLATFORMS = [
   { id: 'openai', displayName: 'ChatGPT', status: 'active' },
@@ -111,7 +117,7 @@ function answersFor(prompt: Prompt): Answer[] {
         brandRecommended: mentioned && rand(seed + 1) > 0.5,
         ownDomainCited: cites,
         position: mentioned ? 2 : null,
-        sentiment: mentioned ? 'positive' : null,
+        sentiment: mentioned ? (rand(seed + 2) > 0.7 ? 'neutral' : 'positive') : null,
         brandsMentioned: list.map((b, i) => ({
           name: b.name,
           owned: b.isOwned,
@@ -190,6 +196,7 @@ function overview(rangeDays: number): AnalyticsOverview {
         citationShare: [27, 44, 39, 21][i],
         averagePosition: [2.4, 1.6, 2.1, 3.2][i],
         mentions: [Math.round(answerCount * 0.42), 52, 46, 33][i],
+        shareOfVoice: [31.5, 27.2, 24.1, 17.2][i],
       }))
         .sort((a, b) => b.visibilityScore - a.visibilityScore)
         .map((row, i) => ({ ...row, rank: i + 1 })),
@@ -322,6 +329,7 @@ const apiKeys: MockKey[] = empty
     ]
 
 type Body = {
+  competitors?: string[]
   name?: string
   domain?: string
   text?: string
@@ -405,21 +413,28 @@ function bulkPrompts({ body }: Ctx) {
   )
 }
 
-function answerPage(prompt: Prompt, { url }: Ctx) {
-  const platform = url.searchParams.get('platform')
-  const cited = url.searchParams.get('cited') === 'true'
-  const limit = Number(url.searchParams.get('limit') ?? 10)
-  const offset = Number(url.searchParams.get('cursor') ?? 0)
-  const all = answersFor(prompt).filter(
-    (a) => (!platform || a.platform === platform) && (!cited || a.ownDomainCited),
-  )
-  const nextCursor = offset + limit < all.length ? String(offset + limit) : null
+function answerPage(all: Answer[], { url }: Ctx) {
+  const get = (name: string) => url.searchParams.get(name)
+  const limit = Number(get('limit') ?? 10)
+  const offset = Number(get('cursor') ?? 0)
+  const rows = all
+    .filter(
+      (a) =>
+        (!get('platform') || a.platform === get('platform')) &&
+        (get('cited') !== 'true' || a.ownDomainCited) &&
+        (!get('promptId') || a.promptId === get('promptId')) &&
+        (!get('sentiment') || a.sentiment === get('sentiment')) &&
+        (!get('competitor') ||
+          a.brandsMentioned.some((b) => !b.owned && b.name === get('competitor'))),
+    )
+    .sort((a, b) => b.observedAt.localeCompare(a.observedAt))
+  const nextCursor = offset + limit < rows.length ? String(offset + limit) : null
   return json({
-    answers: all.slice(offset, offset + limit),
+    answers: rows.slice(offset, offset + limit),
     pageInfo: {
       limit,
       hasNextPage: nextCursor !== null,
-      totalCount: all.length,
+      totalCount: rows.length,
       ...(nextCursor ? { nextCursor } : {}),
     },
     nextCursor,
@@ -427,7 +442,7 @@ function answerPage(prompt: Prompt, { url }: Ctx) {
 }
 
 function promptItem(prompt: Prompt, suffix: string | undefined, method: string, ctx: Ctx) {
-  if (suffix === '/answers') return answerPage(prompt, ctx)
+  if (suffix === '/answers') return answerPage(answersFor(prompt), ctx)
   if (suffix === '/pause') {
     prompt.status = ctx.body.paused ? 'paused' : 'active'
     return json({ promptId: prompt.id, status: prompt.status })
@@ -469,7 +484,16 @@ const routes: Record<string, (ctx: Ctx) => Response> = {
   'POST /v1/projects': createProject,
   'GET /v1/brand': () => json({ ok: true }),
   'PATCH /v1/brand': () => json({ ok: true }),
-  'POST /v1/brand/competitors': () => json({ ok: true }),
+  'GET /v1/brand/competitors': () => json({ competitors }),
+  'POST /v1/brand/competitors': ({ body }) => {
+    for (const name of body.competitors ?? []) {
+      const trimmed = String(name).trim()
+      if (trimmed && !competitors.some((c) => c.name === trimmed))
+        competitors.push({ name: trimmed, domain: null, aliases: [], pinnedAt: null })
+    }
+    return json({ competitors })
+  },
+  'GET /v1/answers': (ctx) => answerPage(prompts.flatMap(answersFor), ctx),
   'POST /v1/visibility-runs': startRun,
   'GET /v1/analytics/overview': ({ url }) =>
     json(overview(Number(url.searchParams.get('rangeDays') ?? 30))),
@@ -495,6 +519,14 @@ function handle(request: Request, body: Body): Response {
     if (!found) return fail(404, 'not_found', 'No such api key.')
     found.revokedAt = new Date().toISOString()
     return new Response(null, { status: 204 })
+  }
+  const pinned = url.pathname.match(/^\/v1\/brand\/competitors\/([^/]+)$/)
+  if (pinned) {
+    const found = competitors.find((c) => c.name === decodeURIComponent(pinned[1]))
+    if (!found) return fail(404, 'not_found', 'competitor not found')
+    if (method === 'DELETE') competitors = competitors.filter((c) => c !== found)
+    else found.name = String(body.name ?? found.name).trim()
+    return json({ competitors })
   }
   const match = url.pathname.match(/^\/v1\/prompts\/([^/]+)(\/answers|\/pause)?$/)
   if (!match) return fail(501, 'not_implemented', 'This route is not built yet.')

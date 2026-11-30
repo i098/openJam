@@ -183,28 +183,6 @@ pub async fn get_project(_principal: crate::auth::Principal) -> crate::Result<()
 }
 
 #[utoipa::path(
-    patch, path = "/v1/brand/competitors/{name}", tag = "Brand", operation_id = "update_brand_competitor",
-    summary = "Patch /v1/brand/competitors/{name} (not built yet)",
-        security(("bearerAuth" = [])),
-    params(("name" = String, Path, description = "Path parameter")),
-    responses((status = 501, body = ApiErrorBody))
-)]
-pub async fn update_brand_competitor(_principal: crate::auth::Principal) -> crate::Result<()> {
-    Err(crate::ApiError(openjam_core::Error::NotImplemented))
-}
-
-#[utoipa::path(
-    delete, path = "/v1/brand/competitors/{name}", tag = "Brand", operation_id = "remove_brand_competitor",
-    summary = "Delete /v1/brand/competitors/{name} (not built yet)",
-        security(("bearerAuth" = [])),
-    params(("name" = String, Path, description = "Path parameter")),
-    responses((status = 501, body = ApiErrorBody))
-)]
-pub async fn remove_brand_competitor(_principal: crate::auth::Principal) -> crate::Result<()> {
-    Err(crate::ApiError(openjam_core::Error::NotImplemented))
-}
-
-#[utoipa::path(
     get, path = "/v1/billing", tag = "Billing", operation_id = "get_billing",
     summary = "Get /v1/billing (not built yet)",
         security(("bearerAuth" = [])),
@@ -263,8 +241,6 @@ pub fn stub_routes() -> utoipa_axum::router::OpenApiRouter<crate::state::AppStat
         .routes(utoipa_axum::routes!(discard_site_change))
         .routes(utoipa_axum::routes!(create_site_change_pull_request))
         .routes(utoipa_axum::routes!(get_project))
-        .routes(utoipa_axum::routes!(update_brand_competitor))
-        .routes(utoipa_axum::routes!(remove_brand_competitor))
         .routes(utoipa_axum::routes!(get_billing))
         .routes(utoipa_axum::routes!(set_usage_cap))
         .routes(utoipa_axum::routes!(get_engines))

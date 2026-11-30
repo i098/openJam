@@ -30,7 +30,7 @@ const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--
 const LEADERS_SHOWN = 5
 const PROVIDERS_SHOWN = 3
 
-const num = (value: number | null | undefined, digits = 1, unit = '') =>
+export const num = (value: number | null | undefined, digits = 1, unit = '') =>
   value == null ? '—' : `${value.toFixed(digits)}${unit}`
 
 const day = (date: string) =>
@@ -47,7 +47,7 @@ function previous(metric: MetricValue): number | null {
     : null
 }
 
-const providerNames = (providers: { id: string; displayName: string }[]) =>
+export const providerNames = (providers: { id: string; displayName: string }[]) =>
   Object.fromEntries(
     providers.map((p) => [p.id, p.id === 'openai' ? platformName(p.id) : p.displayName]),
   )
@@ -263,7 +263,7 @@ function Body({
   )
 }
 
-function Section({
+export function Section({
   title,
   description,
   action,
@@ -494,7 +494,7 @@ function axisTop(max: number): number {
   return [10, 20, 50].find((step) => max <= step) ?? 100
 }
 
-function TrendChart({
+export function TrendChart({
   trend,
   hidden,
   dots,

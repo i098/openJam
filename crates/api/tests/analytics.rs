@@ -34,6 +34,8 @@ use uuid::Uuid;
 struct Fixture {
     app: Router,
     key: String,
+    pool: PgPool,
+    project: Uuid,
     p1: Uuid,
     days: [String; 3],
 }
@@ -345,7 +347,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     let day = |t: DateTime<Utc>| t.format("%Y-%m-%d").to_string();
     Fixture {
         app: router(AppState {
-            pool,
+            pool: pool.clone(),
             github: None,
             config: Arc::new(Config {
                 database_url: String::new(),
@@ -357,6 +359,8 @@ async fn fixture(pool: PgPool) -> Fixture {
             }),
         }),
         key,
+        pool,
+        project,
         p1,
         days: [day(t1), day(t2), day(t4)],
     }
@@ -777,4 +781,97 @@ async fn overview_filters_keep_every_menu_option(pool: PgPool) {
         2
     );
     assert_eq!(answers(&body, "claude"), 1);
+}
+
+async fn send(f: &Fixture, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {}", f.key))
+        .header(header::CONTENT_TYPE, "application/json");
+    let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
+    let response = f
+        .app
+        .clone()
+        .oneshot(request.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn answers_by_project_and_sentiment(pool: PgPool) {
+    let f = fixture(pool).await;
+    sqlx::query("UPDATE answers SET sentiment = 'positive' WHERE position = 1")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let mine = ok(
+        &f,
+        &format!("/v1/answers?projectId={}&sentiment=positive", f.project),
+    )
+    .await;
+    assert_eq!(mine["answers"].as_array().unwrap().len(), 1);
+    assert_eq!(mine["answers"][0]["position"], 1);
+    let other = Uuid::new_v4();
+    let none = ok(&f, &format!("/v1/answers?projectId={other}")).await;
+    assert_eq!(none["answers"].as_array().unwrap().len(), 0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn rename_and_remove_competitor(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (status, body) = send(
+        &f,
+        "PATCH",
+        "/v1/brand/competitors/Rival",
+        Some(serde_json::json!({"name": " Rival Co "})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "rename: {body}");
+    let names: Vec<&str> = body["competitors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"Rival Co") && !names.contains(&"Rival"),
+        "{body}"
+    );
+    // a1, a2 and b1 named Rival; their history moves with the rename.
+    assert_eq!(
+        ok(&f, "/v1/answers?competitor=rival%20co").await["answers"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    let (status, _) = send(
+        &f,
+        "PATCH",
+        "/v1/brand/competitors/Other",
+        Some(serde_json::json!({"name": "Rival Co"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = send(
+        &f,
+        "PATCH",
+        "/v1/brand/competitors/Nobody",
+        Some(serde_json::json!({"name": "X"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, body) = send(&f, "DELETE", "/v1/brand/competitors/Other", None).await;
+    assert_eq!(status, StatusCode::OK, "remove: {body}");
+    assert_eq!(body["competitors"].as_array().unwrap().len(), 1);
+    let (status, _) = send(&f, "DELETE", "/v1/brand/competitors/Other", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

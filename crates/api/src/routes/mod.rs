@@ -40,6 +40,10 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
             brand::add_brand_competitors
         ))
         .routes(utoipa_axum::routes!(
+            brand::update_brand_competitor,
+            brand::remove_brand_competitor
+        ))
+        .routes(utoipa_axum::routes!(
             prompts::list_prompts,
             prompts::add_prompt
         ))

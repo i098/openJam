@@ -18,6 +18,7 @@ export type LeaderboardEntry = {
   brand: AnalyticsBrand
   visibilityScore: number | null
   delta: number | null
+  shareOfVoice: number | null
   citationShare: number | null
   averagePosition: number | null
   mentions: number
