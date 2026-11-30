@@ -46,6 +46,8 @@ jobs:
         working-directory: web
       - run: bun run build
         working-directory: web
+      - run: bun test
+        working-directory: web
 
   compose:
     runs-on: ubuntu-latest

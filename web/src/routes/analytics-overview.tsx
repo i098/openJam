@@ -47,6 +47,63 @@ function previous(metric: MetricValue): number | null {
     : null
 }
 
+const providerNames = (providers: { id: string; displayName: string }[]) =>
+  Object.fromEntries(
+    providers.map((p) => [p.id, p.id === 'openai' ? platformName(p.id) : p.displayName]),
+  )
+
+/** The range, provider and segment menus. They write to the URL, so tabs share them. */
+export function FilterBar({
+  range,
+  provider,
+  segment,
+  providers,
+  segments,
+  note,
+}: {
+  range: Range
+  provider: string | undefined
+  segment: string | undefined
+  providers: { id: string; displayName: string }[]
+  segments: string[]
+  note?: ReactNode
+}) {
+  const navigate = useNavigate()
+  const names = providerNames(providers)
+  const setFilter = (patch: { range?: Range; provider?: string; segment?: string }) =>
+    navigate({ to: '.', search: (prev) => ({ ...prev, ...patch }), replace: true })
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <ChoiceMenu
+        label={`Last ${range} days`}
+        value={range}
+        options={RANGES.map((r) => ({ id: r, label: `Last ${r} days` }))}
+        onChange={(id) => setFilter({ range: id })}
+      />
+      {note}
+      <ChoiceMenu
+        label={provider ? (names[provider] ?? provider) : 'All providers'}
+        value={provider}
+        options={[
+          { id: undefined, label: 'All providers' },
+          ...providers.map((p) => ({ id: p.id, label: names[p.id] })),
+        ]}
+        onChange={(id) => setFilter({ provider: id })}
+      />
+      <ChoiceMenu
+        label={segment ?? 'All segments'}
+        value={segment}
+        options={[
+          { id: undefined, label: 'All segments' },
+          ...segments.map((s) => ({ id: s, label: s })),
+        ]}
+        onChange={(id) => setFilter({ segment: id })}
+      />
+    </div>
+  )
+}
+
 export function Overview({
   data,
   projectId,
@@ -62,45 +119,23 @@ export function Overview({
   segment: string | undefined
   stale: boolean
 }) {
-  const navigate = useNavigate()
   const { overview, window } = data
-  const names = Object.fromEntries(
-    data.providers.map((p) => [p.id, p.id === 'openai' ? platformName(p.id) : p.displayName]),
-  )
-  const setFilter = (patch: { range?: Range; provider?: string; segment?: string }) =>
-    navigate({ to: '.', search: (prev) => ({ ...prev, ...patch }), replace: true })
+  const names = providerNames(data.providers)
 
   return (
     <div className={cn('flex flex-col gap-8', stale && 'opacity-60')} aria-busy={stale}>
-      <div className="flex flex-wrap items-center gap-2">
-        <ChoiceMenu
-          label={`Last ${range} days`}
-          value={range}
-          options={RANGES.map((r) => ({ id: r, label: `Last ${r} days` }))}
-          onChange={(id) => setFilter({ range: id })}
-        />
-        {!overview.visibilityScore.deltaAvailable && (
-          <span className="text-muted">Comparable prior period unavailable</span>
-        )}
-        <ChoiceMenu
-          label={provider ? (names[provider] ?? provider) : 'All providers'}
-          value={provider}
-          options={[
-            { id: undefined, label: 'All providers' },
-            ...data.providers.map((p) => ({ id: p.id, label: names[p.id] })),
-          ]}
-          onChange={(id) => setFilter({ provider: id })}
-        />
-        <ChoiceMenu
-          label={segment ?? 'All segments'}
-          value={segment}
-          options={[
-            { id: undefined, label: 'All segments' },
-            ...overview.topicRankings.map((t) => ({ id: t.topic, label: t.topic })),
-          ]}
-          onChange={(id) => setFilter({ segment: id })}
-        />
-      </div>
+      <FilterBar
+        range={range}
+        provider={provider}
+        segment={segment}
+        providers={data.providers}
+        segments={overview.topicRankings.map((t) => t.topic)}
+        note={
+          !overview.visibilityScore.deltaAvailable && (
+            <span className="text-muted">Comparable prior period unavailable</span>
+          )
+        }
+      />
 
       {window.answerCount === 0 ? (
         <Card title={provider || segment ? 'No answers match these filters' : 'No answers yet'}>
@@ -111,8 +146,9 @@ export function Overview({
           </p>
           {!provider && !segment && (
             <Link
-              to="/p/$projectId/prompts"
+              to="/p/$projectId"
               params={{ projectId }}
+              search={{ tab: 'prompts' }}
               className="mt-3 inline-block text-sm font-medium text-primary underline underline-offset-4"
             >
               Go to prompts

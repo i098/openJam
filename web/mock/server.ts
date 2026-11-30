@@ -45,7 +45,7 @@ let projects = empty
         createdAt: new Date(now - 40 * day).toISOString(),
       },
     ]
-const seedPrompts: Array<[string, string, string]> = empty
+const seedPrompts: Array<[string, string | null, string]> = empty
   ? []
   : [
       ['What is the best commuter e-bike under 2000 euros?', 'E-bikes', 'active'],
@@ -55,6 +55,17 @@ const seedPrompts: Array<[string, string, string]> = empty
       ['Are direct-to-consumer bike brands worth it?', 'Buying', 'active'],
       ['Top e-bike brands with a long battery range', 'E-bikes', 'paused'],
       ['Northwind Cycles review', 'Brand', 'active'],
+      ['Which e-bike has the best warranty?', 'E-bikes', 'active'],
+      ['Is a mid-drive motor better than a hub motor?', 'E-bikes', 'active'],
+      ['Best e-bike for hills and heavy loads', 'E-bikes', 'active'],
+      ['What size gravel bike frame fits a 180 cm rider?', 'Gravel', 'active'],
+      ['Gravel bike or cyclocross bike for mixed roads?', 'Gravel', 'active'],
+      ['Best tubeless tyres for gravel riding', 'Gravel', 'active'],
+      ['How much does a good commuter bike cost?', 'Commuting', 'active'],
+      ['Which lights and locks do city riders need?', 'Commuting', 'active'],
+      ['Where to buy a bike online with free assembly?', 'Buying', 'active'],
+      ['Is it worth paying more for a carbon frame?', 'Buying', 'active'],
+      ['How often should a bike get a service?', null, 'active'],
     ]
 let prompts: Prompt[] = seedPrompts.map(([text, topic, status], i) => ({
   id: `b0000000-0000-4000-8000-00000000000${i + 1}`,
@@ -221,26 +232,57 @@ function overview(rangeDays: number): AnalyticsOverview {
   }
 }
 
-function promptAnalytics(): PromptAnalytics {
-  const m = (value: number) => ({ value, delta: null, deltaAvailable: false })
-  return {
-    window: { label: 'Last 30 days', answerCount: prompts.length * 12 },
-    prompts: prompts.map((p, i) => ({
-      id: p.id,
-      text: p.text,
-      topic: p.topic,
-      intent: null,
-      metrics: {
-        visibilityRank: (i % 4) + 1,
-        visibilityScore: m(25 + ((i * 11) % 60)),
-        shareOfVoice: m(20),
-        averagePosition: m(2),
-        citationShare: m(10 + ((i * 7) % 40)),
-        citationRank: 2,
-        executions: 12,
-      },
-    })),
+function promptAnalytics({ url }: Ctx): Response {
+  const platform = url.searchParams.get('platform')
+  const query = (url.searchParams.get('query') ?? '').toLowerCase()
+  const limit = Number(url.searchParams.get('limit') ?? 25)
+  const offset = Number(url.searchParams.get('cursor') ?? 0)
+  const scale = platform ? 0.8 : 1
+  const value = (v: number, delta: number | null) => ({
+    value: Math.round(v * scale),
+    delta,
+    deltaAvailable: delta !== null,
+  })
+  const rows = prompts
+    .filter((p) => p.status === 'active' && p.scored && p.text.toLowerCase().includes(query))
+    .map((p, i) => {
+      const score = 8 + ((i * 17) % 85)
+      // Every third prompt is flat, every fifth is new in the answers, the rest move a little.
+      const delta =
+        i % 3 === 2 ? 0 : i % 5 === 4 ? score : Math.round((rand(i + 3) - 0.4) * 240) / 10
+      return {
+        id: p.id,
+        text: p.text,
+        topic: p.topic,
+        intent: null,
+        score,
+        metrics: {
+          visibilityRank: 0,
+          visibilityScore: value(score, delta),
+          shareOfVoice: value(10 + ((i * 7) % 50), null),
+          averagePosition: { value: 1 + ((i * 3) % 7) / 2, delta: null, deltaAvailable: false },
+          citationShare: value(i % 4 === 0 ? 0 : 6 + ((i * 13) % 60), null),
+          citationRank: 2,
+          executions: 6 + ((i * 5) % 20),
+        },
+      }
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(({ score: _score, ...row }, i) => ({
+      ...row,
+      metrics: { ...row.metrics, visibilityRank: i + 1 },
+    }))
+  const next = offset + limit < rows.length ? String(offset + limit) : null
+  const body: PromptAnalytics = {
+    window: {
+      label: 'Last 30 days',
+      comparisonLabel: 'Previous 30 days',
+      answerCount: rows.length * 12,
+    },
+    prompts: rows.slice(offset, offset + limit),
+    pageInfo: { hasNextPage: next !== null, nextCursor: next, totalCount: rows.length },
   }
+  return json({ ...body, providers: PLATFORMS })
 }
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -283,7 +325,7 @@ type Body = {
   name?: string
   domain?: string
   text?: string
-  topic?: string
+  topic?: string | null
   paused?: boolean
   prompts?: Array<{ text: string }>
 }
@@ -392,6 +434,7 @@ function promptItem(prompt: Prompt, suffix: string | undefined, method: string, 
   }
   if (method === 'PATCH') {
     prompt.text = ctx.body.text ?? prompt.text
+    if (ctx.body.topic !== undefined) prompt.topic = ctx.body.topic
     return json({ promptId: prompt.id, changed: true })
   }
   if (method === 'DELETE') {
@@ -430,7 +473,7 @@ const routes: Record<string, (ctx: Ctx) => Response> = {
   'POST /v1/visibility-runs': startRun,
   'GET /v1/analytics/overview': ({ url }) =>
     json(overview(Number(url.searchParams.get('rangeDays') ?? 30))),
-  'GET /v1/analytics/prompts': () => json(promptAnalytics()),
+  'GET /v1/analytics/prompts': promptAnalytics,
   'GET /v1/prompts': listPrompts,
   'POST /v1/prompts': addPrompt,
   'POST /v1/prompts/bulk': bulkPrompts,

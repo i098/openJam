@@ -99,15 +99,18 @@ export type PromptMetrics = {
   executions: number
 }
 
+export type PromptRow = {
+  id: string
+  text: string
+  topic: string | null
+  intent: string | null
+  metrics: PromptMetrics
+}
+
 export type PromptAnalytics = {
-  window: { label: string; answerCount: number }
-  prompts: Array<{
-    id: string
-    text: string
-    topic: string | null
-    intent: string | null
-    metrics: PromptMetrics
-  }>
+  window: { label: string; comparisonLabel?: string; answerCount: number }
+  prompts: PromptRow[]
+  pageInfo: { hasNextPage: boolean; nextCursor?: string | null; totalCount?: number }
 }
 
 export type Answer = {
