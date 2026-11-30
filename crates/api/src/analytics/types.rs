@@ -48,6 +48,8 @@ pub enum MetricKind {
     Platforms,
     Topics,
     Sources,
+    /// Own-site pages that answers cite.
+    Pages,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -58,8 +60,10 @@ pub struct MetricsQuery {
     pub metric: MetricKind,
     pub range_days: Option<i64>,
     pub project_id: Option<Uuid>,
-    /// One engine, for example `openai`. Applies to `visibility`, `competitors`, `citations` and `topics`.
+    /// One engine, for example `openai`. Applies to every family but `platforms`.
     pub platform: Option<String>,
+    /// One topic (segment).
+    pub topic: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -304,20 +308,32 @@ pub struct MetricRow {
     pub topic: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt_count: Option<u64>,
-    /// Citations of the domain (`sources`).
+    /// Citations of the domain (`sources`) or page (`pages`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub citations: Option<u64>,
-    /// Answers that cite the domain (`sources`).
+    /// Answers that cite the domain (`sources`) or page (`pages`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answers: Option<u64>,
     /// Answers that cite the domain, as a percent of all answers (`sources`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer_share: Option<f64>,
+    /// Citations of the domain in the window before (`sources`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_citations: Option<u64>,
+    /// `own`, `competitor` or `other` (`sources`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// The cited page (`pages`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Citations of the page per engine (`pages`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub platform_citations: Option<BTreeMap<String, u64>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MetricRows {
-    /// The family asked for: `visibility`, `competitors`, `citations`, `platforms`, `topics` or `sources`.
+    /// The family asked for: `visibility`, `competitors`, `citations`, `platforms`, `topics`, `sources` or `pages`.
     pub metric: MetricKind,
     pub rows: Vec<MetricRow>,
 }

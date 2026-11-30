@@ -2179,7 +2179,7 @@ export interface components {
             visibility: string;
         };
         /** @enum {string} */
-        MetricKind: "visibility" | "competitors" | "citations" | "platforms" | "topics" | "sources";
+        MetricKind: "visibility" | "competitors" | "citations" | "platforms" | "topics" | "sources" | "pages";
         /** @description One row of a metric family. Each family fills the fields that apply to it. */
         MetricRow: {
             /** Format: int64 */
@@ -2191,18 +2191,20 @@ export interface components {
             answerShare?: number | null;
             /**
              * Format: int64
-             * @description Answers that cite the domain (`sources`).
+             * @description Answers that cite the domain (`sources`) or page (`pages`).
              */
             answers?: number | null;
             /** Format: double */
             averagePosition?: number | null;
             brand?: string | null;
             brandKey?: string | null;
+            /** @description `own`, `competitor` or `other` (`sources`). */
+            category?: string | null;
             /** Format: double */
             citationShare?: number | null;
             /**
              * Format: int64
-             * @description Citations of the domain (`sources`).
+             * @description Citations of the domain (`sources`) or page (`pages`).
              */
             citations?: number | null;
             date?: string | null;
@@ -2211,6 +2213,15 @@ export interface components {
             /** Format: int64 */
             mentions?: number | null;
             platform?: string | null;
+            /** @description Citations of the page per engine (`pages`). */
+            platformCitations?: {
+                [key: string]: number;
+            } | null;
+            /**
+             * Format: int64
+             * @description Citations of the domain in the window before (`sources`).
+             */
+            previousCitations?: number | null;
             /** Format: int64 */
             promptCount?: number | null;
             /** Format: int64 */
@@ -2219,11 +2230,13 @@ export interface components {
             shareOfVoice?: number | null;
             status?: string | null;
             topic?: string | null;
+            /** @description The cited page (`pages`). */
+            url?: string | null;
             /** Format: double */
             visibilityScore?: number | null;
         };
         MetricRows: {
-            /** @description The family asked for: `visibility`, `competitors`, `citations`, `platforms`, `topics` or `sources`. */
+            /** @description The family asked for: `visibility`, `competitors`, `citations`, `platforms`, `topics`, `sources` or `pages`. */
             metric: components["schemas"]["MetricKind"];
             rows: components["schemas"]["MetricRow"][];
         };
@@ -3284,8 +3297,10 @@ export interface operations {
                 metric: components["schemas"]["MetricKind"];
                 rangeDays?: number;
                 projectId?: string;
-                /** @description One engine, for example `openai`. Applies to `visibility`, `competitors`, `citations` and `topics`. */
+                /** @description One engine, for example `openai`. Applies to every family but `platforms`. */
                 platform?: string;
+                /** @description One topic (segment). */
+                topic?: string;
             };
             header?: never;
             path?: never;

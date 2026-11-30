@@ -459,6 +459,62 @@ function promptItem(prompt: Prompt, suffix: string | undefined, method: string, 
   return json(prompt)
 }
 
+// Cited domains: [domain, citations, answers, citations in the window before].
+const SOURCES = (
+  [
+    ['reddit.com', 184, 121, 160],
+    ['northwindcycles.com', 142, 98, 101],
+    ['bikeradar.com', 120, 88, 131],
+    ['canyon.com', 97, 70, 97],
+    ['youtube.com', 88, 64, 52],
+    ['trekbikes.com', 76, 55, 90],
+    ['cyclingweekly.com', 61, 47, 0],
+    ['wikipedia.org', 44, 39, 41],
+    ['specialized.com', 39, 30, 22],
+    ['outdoorgearlab.com', 31, 25, 35],
+    ['road.cc', 22, 18, 19],
+    ['bicycling.com', 17, 14, 11],
+  ] as const
+).map(([domain, citations, answers, previousCitations]) => ({
+  domain,
+  citations,
+  answers,
+  previousCitations,
+  answerShare: Math.round((answers / 240) * 1000) / 10,
+  isOwned: domain === OWNED.domain,
+  category:
+    domain === OWNED.domain
+      ? 'own'
+      : RIVALS.some((r) => r.domain === domain)
+        ? 'competitor'
+        : 'other',
+}))
+
+// Own-site pages: [path, ChatGPT, Claude, Perplexity citations, prompts].
+const PAGES = (
+  [
+    ['/', 22, 15, 9, 11],
+    ['/bikes/gravel/ridgeline-2', 18, 11, 6, 7],
+    ['/guides/how-to-choose-a-gravel-bike', 14, 9, 8, 9],
+    ['/bikes/road/aero-sl', 12, 4, 3, 5],
+    ['/support/sizing', 9, 6, 0, 4],
+    ['/blog/carbon-vs-aluminium', 7, 2, 5, 3],
+    ['/bikes/e-bikes/commuter-e', 5, 3, 1, 3],
+    ['/warranty', 3, 0, 2, 2],
+    ['/blog/winter-riding-checklist', 2, 1, 0, 1],
+    ['/stores', 1, 0, 0, 1],
+    ['/about', 0, 1, 0, 1],
+  ] as const
+).map(([path, openai, claude, perplexity, promptCount]) => ({
+  url: `https://${OWNED.domain}${path}`,
+  citations: openai + claude + perplexity,
+  answers: Math.max(1, openai + claude + perplexity - 1),
+  promptCount,
+  platformCitations: Object.fromEntries(
+    Object.entries({ openai, claude, perplexity }).filter(([, n]) => n > 0),
+  ),
+}))
+
 const routes: Record<string, (ctx: Ctx) => Response> = {
   'GET /auth/me': () => json(me()),
   'GET /v1/me': () => json(me()),
@@ -498,6 +554,12 @@ const routes: Record<string, (ctx: Ctx) => Response> = {
   'GET /v1/analytics/overview': ({ url }) =>
     json(overview(Number(url.searchParams.get('rangeDays') ?? 30))),
   'GET /v1/analytics/prompts': promptAnalytics,
+  'GET /v1/analytics/metrics': ({ url }) => {
+    const metric = url.searchParams.get('metric')
+    if (metric === 'sources') return json({ metric, rows: SOURCES })
+    if (metric === 'pages') return json({ metric, rows: PAGES })
+    return fail(400, 'bad_request', `The mock serves only sources and pages, not ${metric}.`)
+  },
   'GET /v1/prompts': listPrompts,
   'POST /v1/prompts': addPrompt,
   'POST /v1/prompts/bulk': bulkPrompts,

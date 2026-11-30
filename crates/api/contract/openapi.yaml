@@ -558,7 +558,13 @@ paths:
           format: uuid
       - name: platform
         in: query
-        description: One engine, for example `openai`. Applies to `visibility`, `competitors`, `citations` and `topics`.
+        description: One engine, for example `openai`. Applies to every family but `platforms`.
+        required: false
+        schema:
+          type: string
+      - name: topic
+        in: query
+        description: One topic (segment).
         required: false
         schema:
           type: string
@@ -5557,6 +5563,7 @@ components:
       - platforms
       - topics
       - sources
+      - pages
     MetricRow:
       type: object
       description: One row of a metric family. Each family fills the fields that apply to it.
@@ -5578,7 +5585,7 @@ components:
           - integer
           - 'null'
           format: int64
-          description: Answers that cite the domain (`sources`).
+          description: Answers that cite the domain (`sources`) or page (`pages`).
           minimum: 0
         averagePosition:
           type:
@@ -5593,6 +5600,11 @@ components:
           type:
           - string
           - 'null'
+        category:
+          type:
+          - string
+          - 'null'
+          description: '`own`, `competitor` or `other` (`sources`).'
         citationShare:
           type:
           - number
@@ -5603,7 +5615,7 @@ components:
           - integer
           - 'null'
           format: int64
-          description: Citations of the domain (`sources`).
+          description: Citations of the domain (`sources`) or page (`pages`).
           minimum: 0
         date:
           type:
@@ -5626,6 +5638,24 @@ components:
           type:
           - string
           - 'null'
+        platformCitations:
+          type:
+          - object
+          - 'null'
+          description: Citations of the page per engine (`pages`).
+          additionalProperties:
+            type: integer
+            format: int64
+            minimum: 0
+          propertyNames:
+            type: string
+        previousCitations:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Citations of the domain in the window before (`sources`).
+          minimum: 0
         promptCount:
           type:
           - integer
@@ -5650,6 +5680,11 @@ components:
           type:
           - string
           - 'null'
+        url:
+          type:
+          - string
+          - 'null'
+          description: The cited page (`pages`).
         visibilityScore:
           type:
           - number
@@ -5663,7 +5698,7 @@ components:
       properties:
         metric:
           $ref: '#/components/schemas/MetricKind'
-          description: 'The family asked for: `visibility`, `competitors`, `citations`, `platforms`, `topics` or `sources`.'
+          description: 'The family asked for: `visibility`, `competitors`, `citations`, `platforms`, `topics`, `sources` or `pages`.'
         rows:
           type: array
           items:

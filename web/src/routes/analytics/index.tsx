@@ -12,6 +12,7 @@ import { AnswersTab } from '@/routes/analytics/answers'
 import { CompetitorsTab } from '@/routes/analytics/competitors'
 import { ago, Overview, RANGES, type Range } from '@/routes/analytics/overview'
 import { PromptsTab } from '@/routes/analytics/prompts'
+import { PagesTab, SourcesTab } from '@/routes/analytics/sources'
 import { shellRoute } from '@/routes/shell'
 
 const TABS = [
@@ -157,6 +158,22 @@ function Analytics() {
           segment={segment}
           editing={!!edit}
           providers={data?.providers ?? []}
+        />
+      ) : tab === 'sources' ? (
+        <SourcesTab
+          data={data}
+          projectId={projectId}
+          range={range}
+          provider={provider}
+          segment={segment}
+        />
+      ) : tab === 'pages' ? (
+        <PagesTab
+          data={data}
+          projectId={projectId}
+          range={range}
+          provider={provider}
+          segment={segment}
         />
       ) : tab === 'answers' ? (
         <AnswersTab

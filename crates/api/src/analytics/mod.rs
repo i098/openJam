@@ -684,6 +684,7 @@ pub async fn list_analytics_metrics(
     let window = Window::new(q.range_days, Utc::now())?;
     let mut scope = window.scope(&project);
     scope.platform = q.platform.clone();
+    scope.topic = q.topic.clone();
 
     let rows = match q.metric {
         MetricKind::Visibility => visibility_rows(&state, &scope, &project).await?,
@@ -736,29 +737,67 @@ pub async fn list_analytics_metrics(
                 .collect()
         }
         MetricKind::Topics => topic_rows(&state, &scope, &project).await?,
-        MetricKind::Sources => {
-            let (own, _) = totals(&state, &scope).await?;
-            queries::sources(&state.pool, &scope)
-                .await?
-                .into_iter()
-                .map(|s| MetricRow {
-                    is_owned: Some(
-                        s.domain == project.domain
-                            || s.domain.ends_with(&format!(".{}", project.domain)),
-                    ),
-                    answer_share: percent(s.answers, own.cur.answers),
-                    citations: Some(s.citations),
-                    answers: Some(s.answers),
-                    domain: Some(s.domain),
-                    ..MetricRow::default()
-                })
-                .collect()
-        }
+        MetricKind::Sources => source_rows(&state, &scope, &project).await?,
+        MetricKind::Pages => page_rows(&state, &scope, &project).await?,
     };
     Ok(Json(MetricRows {
         metric: q.metric,
         rows,
     }))
+}
+
+async fn source_rows(state: &AppState, scope: &Scope, project: &Project) -> Result<Vec<MetricRow>> {
+    let (own, _) = totals(state, scope).await?;
+    Ok(queries::sources(&state.pool, scope)
+        .await?
+        .into_iter()
+        .map(|s| {
+            let owned =
+                s.domain == project.domain || s.domain.ends_with(&format!(".{}", project.domain));
+            let category = match (owned, s.competitor) {
+                (true, _) => "own",
+                (_, true) => "competitor",
+                _ => "other",
+            };
+            MetricRow {
+                is_owned: Some(owned),
+                category: Some(category.into()),
+                answer_share: percent(s.answers, own.cur.answers),
+                citations: Some(s.citations),
+                previous_citations: Some(s.previous_citations),
+                answers: Some(s.answers),
+                domain: Some(s.domain),
+                ..MetricRow::default()
+            }
+        })
+        .collect())
+}
+
+/// One row per own-site page; the per-engine rows fold into `platform_citations`.
+async fn page_rows(state: &AppState, scope: &Scope, project: &Project) -> Result<Vec<MetricRow>> {
+    let mut rows: Vec<MetricRow> = Vec::new();
+    let mut by_engine: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+    for p in queries::pages(&state.pool, scope, &project.domain).await? {
+        match p.platform {
+            Some(platform) => {
+                by_engine
+                    .entry(p.url)
+                    .or_default()
+                    .insert(platform, p.citations);
+            }
+            None => rows.push(MetricRow {
+                url: Some(p.url),
+                citations: Some(p.citations),
+                answers: Some(p.answers),
+                prompt_count: Some(p.prompts),
+                ..MetricRow::default()
+            }),
+        }
+    }
+    for row in &mut rows {
+        row.platform_citations = row.url.as_ref().and_then(|u| by_engine.remove(u));
+    }
+    Ok(rows)
 }
 
 async fn topic_rows(state: &AppState, scope: &Scope, project: &Project) -> Result<Vec<MetricRow>> {
