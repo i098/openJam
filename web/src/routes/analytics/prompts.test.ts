@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { promptsCsv } from '@/routes/analytics-prompts'
+import { promptsCsv } from '@/routes/analytics/prompts'
 
 const values = { rank: 1, score: 50, change: -2.5, sov: null, position: 1.5, cite: 0, answers: 4 }
 

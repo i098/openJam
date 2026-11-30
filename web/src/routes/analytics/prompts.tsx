@@ -10,8 +10,8 @@ import { Popover } from '@/components/ui/popover'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import type { PromptAnalytics, PromptMetrics, PromptRow, Prompts } from '@/lib/views'
-import { FilterBar, type Range } from '@/routes/analytics-overview'
-import { PromptEditor } from '@/routes/analytics-prompts-edit'
+import { FilterBar, type Range } from '@/routes/analytics/overview'
+import { PromptEditor } from '@/routes/analytics/prompts-edit'
 
 const NO_TOPIC = 'General'
 const PAGE = 100
