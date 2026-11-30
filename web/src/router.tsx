@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createRootRoute, createRouter, Outlet } from '@tanstack/react-router'
 import { queryClient } from '@/lib/api'
+import { actionRoute } from '@/routes/action'
 import { analyticsRoute } from '@/routes/analytics/index'
 import { loginRoute } from '@/routes/login'
 import { planRoute } from '@/routes/plan'
@@ -19,7 +20,7 @@ export const rootRoute = createRootRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
-  shellRoute.addChildren([analyticsRoute, planRoute, promptRoute, setupRoute]),
+  shellRoute.addChildren([analyticsRoute, planRoute, actionRoute, promptRoute, setupRoute]),
 ])
 
 export const router = createRouter({ routeTree })

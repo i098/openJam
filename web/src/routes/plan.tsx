@@ -1,7 +1,7 @@
 // The Content plan: the project's ranked actions, with kind tabs, a status filter and a row menu.
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createRoute, useNavigate } from '@tanstack/react-router'
+import { createRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -10,6 +10,7 @@ import { ChoiceMenu, Popover } from '@/components/ui/popover'
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { cn } from '@/lib/cn'
+import { STATUS_LABELS, STATUS_TONES } from '@/lib/views'
 import { ago } from '@/routes/analytics/overview'
 import { shellRoute } from '@/routes/shell'
 
@@ -27,26 +28,9 @@ const KINDS = [
 ] as const
 type Kind = (typeof KINDS)[number]['id']
 
-const STATUS_LABELS: Record<string, string> = {
-  suggested: 'To do',
-  in_progress: 'Started',
-  sent: 'Sent',
-  done: 'Done',
-  verified: 'Verified',
-  unverified: 'Not verified',
-  dismissed: 'Dismissed',
-  superseded: 'Replaced',
-}
 type Status = keyof typeof STATUS_LABELS
 // The default view leaves out dismissed and replaced actions.
 const OPEN = Object.keys(STATUS_LABELS).filter((s) => s !== 'dismissed' && s !== 'superseded')
-const STATUS_TONES: Record<string, 'neutral' | 'warn'> = {
-  suggested: 'neutral',
-  dismissed: 'neutral',
-  superseded: 'neutral',
-  unverified: 'warn',
-}
-
 /** Actions per kind, plus `all`, so each tab shows its count before you open it. */
 function kindCounts(actions: Action[]): Record<string, number> {
   const counts: Record<string, number> = { all: actions.length }
@@ -153,6 +137,7 @@ function Plan() {
 }
 
 function Row({ action }: { action: Action }) {
+  const { projectId } = planRoute.useParams()
   const client = useQueryClient()
   const change = useMutation({
     mutationFn: (path: string) =>
@@ -169,7 +154,13 @@ function Row({ action }: { action: Action }) {
   return (
     <tr className={cn(change.isPending && 'opacity-60')}>
       <Td className="max-w-xl max-sm:block">
-        <p className="font-medium">{action.title}</p>
+        <Link
+          to="/p/$projectId/plan/$actionId"
+          params={{ projectId, actionId: action.id }}
+          className="font-medium hover:underline"
+        >
+          {action.title}
+        </Link>
         <p className="text-xs text-muted">
           {kindLabel} · {action.impact[0]?.toUpperCase()}
           {action.impact.slice(1)} impact

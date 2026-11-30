@@ -579,10 +579,111 @@ const actions = (
     problem: why,
     nextStep: status === 'done' ? 'Jam checks the page' : 'Copy the prompt to your agent',
     rank: i + 1,
-    executableByJam: false,
+    // The new page can go to Jam; the page edit already has a drafted change; the rest need the prompt.
+    executableByJam: i === 0,
+    notExecutableReason:
+      i === 0
+        ? null
+        : i === 2
+          ? 'already_drafted'
+          : kind === 'technical'
+            ? 'needs_github'
+            : status === 'dismissed'
+              ? 'closed'
+              : 'not_jam_work',
+    contentId: i === 2 ? `10000000-0000-4000-8000-00000000000${i}` : (null as string | null),
+    targetUrl: kind === 'page_edit' ? 'https://northwind.example/bikes/ridgeline-2' : null,
     lastSeenAt: new Date(now - day).toISOString(),
   }))
   .filter(() => !empty)
+
+const RIDGELINE = `Ridgeline 2 is our lightest gravel frame.
+
+## Frame
+
+Carbon monocoque frame with room for 45 mm tyres.
+
+## Ride
+
+Stable on loose descents and quick on tarmac.`
+// Mock content: id → { state, revisions newest last }.
+const contents: Record<
+  string,
+  { state: string; revisions: { id: string; title: string; body: string; basis: string | null }[] }
+> = {
+  '10000000-0000-4000-8000-000000000002': {
+    state: 'drafted',
+    revisions: [
+      { id: 'r-ridgeline-1', title: 'Ridgeline 2', body: RIDGELINE, basis: null },
+      {
+        id: 'r-ridgeline-2',
+        title: 'Ridgeline 2',
+        basis: 'r-ridgeline-1',
+        body: RIDGELINE.replace(
+          'Carbon monocoque frame with room for 45 mm tyres.',
+          'Carbon monocoque frame with room for 45 mm tyres.\n\n| Size | Frame weight | Stack |\n| --- | --- | --- |\n| S | 940 g | 545 mm |\n| M | 980 g | 565 mm |\n| L | 1,020 g | 590 mm |',
+        ),
+      },
+    ],
+  },
+}
+function revision(contentId: string, r: (typeof contents)[string]['revisions'][number]) {
+  return {
+    id: r.id,
+    contentId,
+    title: r.title,
+    source: 'pipeline',
+    basisRevisionId: r.basis,
+    evidenceBundleId: null,
+    findings: [],
+    needsReview: false,
+    createdAt: new Date(now - day).toISOString(),
+    article: { title: r.title, bodyMarkdown: r.body, metaDescription: '', slug: '', keywords: [] },
+  }
+}
+function actionDetail(a: (typeof actions)[number]) {
+  return {
+    ...a,
+    kindLabel:
+      {
+        new_page: 'New page',
+        page_edit: 'Page edit',
+        technical: 'Technical fix',
+        outreach: 'Outreach',
+      }[a.kind as string] ?? 'Community',
+    source: 'research',
+    details: [
+      a.why,
+      'Rival pages answer the question in the first two sentences and cite numbers.',
+    ],
+    sources: [
+      'https://www.bikeradar.com/advice/gravel-bike-sizing',
+      'https://www.reddit.com/r/gravelcycling/',
+    ],
+    questions: [
+      { promptId: 'p1', text: 'What size gravel bike do I need?' },
+      { promptId: 'p2', text: 'Best lightweight gravel bike under $3,000' },
+    ],
+    history:
+      a.status === 'suggested'
+        ? []
+        : [
+            {
+              id: '1',
+              type: 'started',
+              actor: 'user',
+              at: new Date(now - day / 2).toISOString(),
+              url: null,
+              evidence: null,
+              note: null,
+            },
+          ],
+    check: null,
+    agentPrompt: `You are improving how often AI assistants name and cite Northwind.\n\nTask: ${a.title}\n\nWhy it matters: ${a.why}\n\nWhen the work is live, report it: POST /v1/actions/${a.id}/completion with {"url": "<the page>"}.`,
+    change: null,
+    firstSeenAt: new Date(now - 6 * day).toISOString(),
+  }
+}
 const research = { finishedAt: now - 5 * day, inFlightAt: 0 }
 function researchState() {
   if (research.inFlightAt && Date.now() - research.inFlightAt > 20_000) {
@@ -694,6 +795,68 @@ for (const a of actions)
       return json({ status })
     }
 
+// Detail, Send to agent (Jam drafts a new page from nothing) and the content behind a change.
+for (const a of actions) {
+  routes[`GET /v1/actions/${a.id}`] = () => json(actionDetail(a))
+  routes[`POST /v1/actions/${a.id}/executions`] = () => {
+    if (!a.executableByJam)
+      return fail(422, 'unprocessable', `${a.notExecutableReason}: follow agentPrompt`)
+    const contentId = `10000000-0000-4000-8000-00000000000${a.rank - 1}`
+    contents[contentId] = {
+      state: 'drafted',
+      revisions: [
+        {
+          id: `r-${contentId}`,
+          title: 'Gravel bike sizing guide',
+          basis: null,
+          body: 'Pick a gravel frame by stack and reach, not by the size letter.\n\n## Size chart\n\n| Height | Size |\n| --- | --- |\n| 160–170 cm | S |\n| 170–180 cm | M |\n| 180–190 cm | L |',
+        },
+      ],
+    }
+    Object.assign(a, {
+      status: 'in_progress',
+      executableByJam: false,
+      notExecutableReason: 'already_drafted',
+      contentId,
+    })
+    return json(
+      {
+        status: 'accepted',
+        work: 'draft',
+        opportunityId: null,
+        changeId: null,
+        runId: null,
+        chatUrl: null,
+      },
+      202,
+    )
+  }
+}
+function contentRoute(path: string, method: string): Response | null {
+  const m = path.match(/^\/v1\/content\/([^/]+)(?:\/revisions\/([^/]+))?$/)
+  const c = m && contents[m[1]]
+  if (!m || !c) return null
+  const current = c.revisions[c.revisions.length - 1]
+  if (m[2]) {
+    const r = c.revisions.find((x) => x.id === m[2])
+    return r ? json(revision(m[1], r)) : fail(404, 'not_found', 'No such revision.')
+  }
+  if (method === 'DELETE') c.state = 'discarded'
+  const rev = revision(m[1], current)
+  return json({
+    content: {
+      id: m[1],
+      projectId: projects[0]?.id,
+      opportunityId: null,
+      createdAt: rev.createdAt,
+      discardedAt: null,
+      currentRevision: rev,
+      state: c.state,
+    },
+    currentRevision: rev,
+  })
+}
+
 function handle(request: Request, body: Body): Response {
   const url = new URL(request.url)
   const { method } = request
@@ -704,6 +867,8 @@ function handle(request: Request, body: Body): Response {
   const ctx = { url, body }
   const route = routes[`${method} ${url.pathname}`]
   if (route) return route(ctx)
+  const content = contentRoute(url.pathname, method)
+  if (content) return content
   const key = url.pathname.match(/^\/v1\/api-keys\/([^/]+)$/)
   if (key && method === 'DELETE') {
     const found = apiKeys.find((k) => k.id === key[1] && !k.revokedAt)

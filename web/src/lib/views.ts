@@ -170,3 +170,21 @@ const PLATFORM_NAMES: Record<string, string> = {
 export function platformName(id: string): string {
   return PLATFORM_NAMES[id.toLowerCase()] ?? id
 }
+
+// Content plan action statuses: the label and the pill tone (`good` when absent).
+export const STATUS_LABELS: Record<string, string> = {
+  suggested: 'To do',
+  in_progress: 'Started',
+  sent: 'Sent',
+  done: 'Done',
+  verified: 'Verified',
+  unverified: 'Not verified',
+  dismissed: 'Dismissed',
+  superseded: 'Replaced',
+}
+export const STATUS_TONES: Record<string, 'neutral' | 'warn'> = {
+  suggested: 'neutral',
+  dismissed: 'neutral',
+  superseded: 'neutral',
+  unverified: 'warn',
+}
