@@ -43,8 +43,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     };
+    let engines = engine_pool(&pool).await;
     let state = AppState {
-        chat: chat_model(&pool).await,
+        chat: engines.clone().map(chat_model),
+        engines,
         pool,
         config: Arc::new(config),
         github,
@@ -57,18 +59,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// The chat's engines: OpenAI and Claude API keys and OpenAI plan sign-ins, as the worker has.
-async fn chat_model(db: &PgPool) -> Option<Arc<dyn ChatModel>> {
+/// The engine accounts, with the keyring that seals their secrets. `None`: the keyring did not open.
+async fn engine_pool(db: &PgPool) -> Option<Pool> {
     let key_file =
         std::env::var("OPENJAM_MASTER_KEY_FILE").unwrap_or_else(|_| DEFAULT_KEY_FILE.into());
-    let keyring = match Keyring::load(db, Path::new(&key_file)).await {
-        Ok(k) => Arc::new(k),
+    match Keyring::load(db, Path::new(&key_file)).await {
+        Ok(k) => Some(Pool::new(db.clone(), Arc::new(k))),
         Err(e) => {
-            tracing::error!("chat is off: engine secrets do not open: {e}");
-            return None;
+            tracing::error!("chat and engine keys are off: engine secrets do not open: {e}");
+            None
         }
-    };
-    let pool = Pool::new(db.clone(), keyring);
+    }
+}
+
+/// The chat's engines: OpenAI and Claude API keys and OpenAI plan sign-ins, as the worker has.
+fn chat_model(pool: Pool) -> Arc<dyn ChatModel> {
     let siwc = Arc::new(Siwc::new(pool.clone(), SiwcConfig::from_env()));
     // shortcut: Claude plan sign-ins run in the runner, which the API cannot reach; chat uses Claude keys only.
     let engines: Vec<Arc<dyn Engine>> = vec![
@@ -76,9 +81,9 @@ async fn chat_model(db: &PgPool) -> Option<Arc<dyn ChatModel>> {
         Arc::new(KeyEngine::new(Provider::Claude, None)),
         Arc::new(OpenaiPlanEngine::new(siwc)),
     ];
-    Some(Arc::new(EngineChat(Router::new(
+    Arc::new(EngineChat(Router::new(
         pool,
         engines,
         JudgeModels::from_env(),
-    ))))
+    )))
 }

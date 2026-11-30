@@ -1,4 +1,5 @@
 pub mod brand;
+pub mod engines;
 pub mod keys;
 pub mod meta;
 pub mod projects;
@@ -37,6 +38,10 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
             keys::create_api_key
         ))
         .routes(utoipa_axum::routes!(keys::revoke_api_key))
+        .routes(utoipa_axum::routes!(
+            engines::get_engines,
+            engines::put_engines
+        ))
         // M1 tracking: the brand, the prompts and the scans the dashboard reads.
         // One path per `routes!` call: a call adds every method to every path it lists.
         .routes(utoipa_axum::routes!(brand::get_brand, brand::update_brand))

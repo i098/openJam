@@ -56,6 +56,8 @@ so they are not tools.
 
 | Route | Does |
 |---|---|
+| `GET /v1/engines` | The OpenAI and Claude engines and whether each has an API key. Never returns a key. |
+| `PUT /v1/engines` | Set (`key`) or remove (`key: null`) the API key of one provider. Owner session or API key. |
 | `GET /v1/chat/models` | The engines the chat can use: OpenAI and Claude backends with an account. |
 | `GET`, `POST /v1/chat/threads` | List your threads, or start one. |
 | `GET`, `DELETE /v1/chat/threads/{id}` | A thread with its messages, or remove it. |

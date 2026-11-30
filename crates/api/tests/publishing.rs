@@ -177,6 +177,7 @@ async fn setup_as(pool: PgPool, github: Option<Arc<App>>, email: &str) -> (Clien
         config: Arc::new(config),
         github,
         chat: None,
+        engines: None,
     });
     let signup = Request::builder()
         .method("POST")

@@ -351,6 +351,7 @@ async fn fixture(pool: PgPool) -> Fixture {
             pool: pool.clone(),
             github: None,
             chat: None,
+            engines: None,
             config: Arc::new(Config {
                 database_url: String::new(),
                 bind: String::new(),

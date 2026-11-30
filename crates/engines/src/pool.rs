@@ -304,6 +304,39 @@ impl Pool {
         Ok(id)
     }
 
+    /// The providers with an enabled API key in the workspace, and when each newest key was added.
+    pub async fn key_providers(
+        &self,
+        workspace_id: Uuid,
+    ) -> Result<Vec<(String, DateTime<Utc>)>, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT b.provider, max(a.created_at) FROM engine_backends b
+             JOIN engine_accounts a ON a.backend_id = b.id
+             WHERE b.workspace_id = $1 AND a.mode = 'key' AND a.enabled
+             GROUP BY b.provider",
+        )
+        .bind(workspace_id)
+        .fetch_all(&self.db)
+        .await
+    }
+
+    /// Delete every API key account of one provider in the workspace. Plan sign-ins stay.
+    pub async fn remove_keys(
+        &self,
+        workspace_id: Uuid,
+        provider: Provider,
+    ) -> Result<u64, sqlx::Error> {
+        Ok(sqlx::query(
+            "DELETE FROM engine_accounts a USING engine_backends b
+             WHERE a.backend_id = b.id AND b.workspace_id = $1 AND b.provider = $2 AND a.mode = 'key'",
+        )
+        .bind(workspace_id)
+        .bind(provider.as_str())
+        .execute(&self.db)
+        .await?
+        .rows_affected())
+    }
+
     /// Record a Claude login that lives in the runner under `folder`. openJam holds no secret.
     pub async fn add_claude_plan(
         &self,

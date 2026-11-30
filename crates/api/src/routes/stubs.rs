@@ -191,26 +191,6 @@ pub async fn set_usage_cap(_principal: crate::auth::Principal) -> crate::Result<
     Err(crate::ApiError(openjam_core::Error::NotImplemented))
 }
 
-#[utoipa::path(
-    get, path = "/v1/engines", tag = "Engines", operation_id = "get_engines",
-    summary = "Get /v1/engines (not built yet)",
-        security(("bearerAuth" = [])),
-    responses((status = 501, body = ApiErrorBody))
-)]
-pub async fn get_engines(_principal: crate::auth::Principal) -> crate::Result<()> {
-    Err(crate::ApiError(openjam_core::Error::NotImplemented))
-}
-
-#[utoipa::path(
-    put, path = "/v1/engines", tag = "Engines", operation_id = "put_engines",
-    summary = "Put /v1/engines (not built yet)",
-        security(("bearerAuth" = [])),
-    responses((status = 501, body = ApiErrorBody))
-)]
-pub async fn put_engines(_principal: crate::auth::Principal) -> crate::Result<()> {
-    Err(crate::ApiError(openjam_core::Error::NotImplemented))
-}
-
 pub fn stub_routes() -> utoipa_axum::router::OpenApiRouter<crate::state::AppState> {
     utoipa_axum::router::OpenApiRouter::new()
         .routes(utoipa_axum::routes!(pin_competitors))
@@ -231,6 +211,4 @@ pub fn stub_routes() -> utoipa_axum::router::OpenApiRouter<crate::state::AppStat
         .routes(utoipa_axum::routes!(create_site_change_pull_request))
         .routes(utoipa_axum::routes!(get_billing))
         .routes(utoipa_axum::routes!(set_usage_cap))
-        .routes(utoipa_axum::routes!(get_engines))
-        .routes(utoipa_axum::routes!(put_engines))
 }
