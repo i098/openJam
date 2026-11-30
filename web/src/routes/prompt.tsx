@@ -55,7 +55,7 @@ function PromptDetail() {
       {prompt.error && <Problem error={prompt.error} />}
       {prompt.data && (
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{prompt.data.text}</h1>
+          <h1>{prompt.data.text}</h1>
           <div className="mt-2 flex flex-wrap gap-2">
             {prompt.data.topic && <Pill>{prompt.data.topic}</Pill>}
             <Pill tone={prompt.data.status === 'paused' ? 'warn' : 'good'}>
@@ -70,7 +70,7 @@ function PromptDetail() {
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <select
             aria-label="Platform"
-            className="h-9 rounded-md border border-border bg-background px-2"
+            className="h-8 rounded-md border border-input bg-card px-2"
             value={platform}
             onChange={(e) => setPlatform(e.target.value)}
           >
@@ -120,7 +120,7 @@ function AnswerCard({ answer }: { answer: Answer }) {
     typeof u === 'string' ? { url: u, title: null } : u,
   )
   return (
-    <li className="rounded-lg border border-border p-4">
+    <li className="rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold">{platformName(answer.platform)}</h3>
         <time dateTime={answer.observedAt} className="text-sm">

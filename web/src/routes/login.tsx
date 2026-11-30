@@ -40,7 +40,7 @@ function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-6 py-12">
-      <h1 className="text-2xl font-semibold tracking-tight">openJam</h1>
+      <h1 className="text-[15px]">openJam</h1>
       <p className="mt-2 text-sm text-muted">
         See how AI assistants answer your customers' questions.
       </p>
