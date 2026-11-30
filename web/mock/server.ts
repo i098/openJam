@@ -23,6 +23,28 @@ const RIVALS = [
   { key: 'trek', name: 'Trek', domain: 'trekbikes.com', isOwned: false },
   { key: 'specialized', name: 'Specialized', domain: 'specialized.com', isOwned: false },
 ]
+const BRAND_FIELDS = [
+  'positioning',
+  'audience',
+  'productDescription',
+  'tone',
+  'preferences',
+  'briefing',
+] as const
+const brand: { version: number } & Record<(typeof BRAND_FIELDS)[number], string | null> = {
+  version: 0,
+  positioning: null,
+  audience: null,
+  productDescription: null,
+  tone: null,
+  preferences: null,
+  briefing: null,
+}
+const brandProfile = () => ({
+  ...brand,
+  competitors: competitors.map((c) => c.name),
+  competitorRoster: competitors.map(({ name, domain, aliases }) => ({ name, domain, aliases })),
+})
 let competitors = RIVALS.map((b) => ({
   name: b.name,
   domain: b.domain as string | null,
@@ -330,6 +352,13 @@ const apiKeys: MockKey[] = empty
 
 type Body = {
   competitors?: string[]
+  baseVersion?: number
+  positioning?: string
+  audience?: string
+  productDescription?: string
+  tone?: string
+  preferences?: string
+  briefing?: string
   name?: string
   domain?: string
   text?: string
@@ -863,8 +892,17 @@ const routes: Record<string, (ctx: Ctx) => Response> = {
   },
   'GET /v1/projects': () => json({ projects }),
   'POST /v1/projects': createProject,
-  'GET /v1/brand': () => json({ ok: true }),
-  'PATCH /v1/brand': () => json({ ok: true }),
+  'GET /v1/brand': () => json(brandProfile()),
+  'PATCH /v1/brand': ({ body }) => {
+    if (body.baseVersion != null && body.baseVersion !== brand.version)
+      return fail(409, 'conflict', 'The brand profile changed since you opened it. Reload it.')
+    for (const field of BRAND_FIELDS) {
+      const value = body[field]
+      if (typeof value === 'string') brand[field] = value.trim() || null
+    }
+    brand.version += 1
+    return json(brandProfile())
+  },
   'GET /v1/brand/competitors': () => json({ competitors }),
   'POST /v1/brand/competitors': ({ body }) => {
     for (const name of body.competitors ?? []) {

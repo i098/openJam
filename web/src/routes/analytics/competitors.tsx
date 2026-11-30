@@ -278,7 +278,7 @@ function CompetitorDetail({
 }
 
 /** The pinned competitors: add, rename and remove. */
-function CompetitorEditor({ projectId }: { projectId: string }) {
+export function CompetitorEditor({ projectId }: { projectId: string }) {
   const client = useQueryClient()
   const key = ['competitors', projectId]
   const list = useQuery({

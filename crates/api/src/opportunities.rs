@@ -167,6 +167,10 @@ pub struct BrandVoice {
     pub tone: Option<String>,
     pub content_style: Option<String>,
     pub excluded_topics: Vec<String>,
+    /// Context settings: short standing instructions for every agent run.
+    pub preferences: Option<String>,
+    /// Context settings: the long background text agents read before they write.
+    pub briefing: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -598,7 +602,8 @@ pub async fn get_opportunity_brief(
         .fetch_one(&state.pool)
         .await?;
     let brand = sqlx::query(
-        "SELECT positioning, audience, product_description, tone, content_style, excluded_topics
+        "SELECT positioning, audience, product_description, tone, content_style, excluded_topics,
+                preferences, briefing
          FROM brand_profiles WHERE project_id = $1 ORDER BY version DESC LIMIT 1",
     )
     .bind(o.project_id)
@@ -657,6 +662,8 @@ pub async fn get_opportunity_brief(
                     .as_ref()
                     .map(|b| b.get("excluded_topics"))
                     .unwrap_or_default(),
+                preferences: field("preferences"),
+                briefing: field("briefing"),
             },
             language: language(&project.get::<String, _>("locale")),
         },
