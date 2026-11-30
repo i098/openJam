@@ -1,0 +1,25 @@
+create: ErrorsCUSTOM
+
+A scan, research run or delivery failed.
+
+Inbox · quiet 22:00–07:00
+
+Edit
+Delete rule
+edit: ErrorsCUSTOM
+
+A scan, research run or delivery failed.
+
+Inbox · batched 15 min · quiet 22:00–07:00
+
+Edit
+Delete rule
+delete: ErrorsDEFAULT
+
+A scan, research run or delivery failed.
+
+Inbox · Webhook
+
+Create rule
+event: before="Inbox, 1 unread" after="Inbox, 2 unread" (no reload; refreshed from /v1/events/stream)
+mark all read: bell label is now "Inbox"
