@@ -1336,6 +1336,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/site-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draft the brand profile from the website
+         * @description Reads the home page with the workspace's OpenAI or Claude account. Poll the draft until it is `done` or `failed`.
+         */
+        post: operations["create_site_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site-drafts/{draftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a site draft */
+        get: operations["get_site_draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/usage": {
         parameters: {
             query?: never;
@@ -1764,6 +1801,12 @@ export interface components {
             /** @description The article headline. */
             title: string;
         };
+        Audience: {
+            /** @default  */
+            description: string;
+            /** @default  */
+            title: string;
+        };
         AutomaticTopUp: {
             eligibleNow: boolean;
             /** Format: date-time */
@@ -1840,6 +1883,12 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string | null;
             kind: string;
+        };
+        Competitor: {
+            /** @default null */
+            domain: string | null;
+            /** @default  */
+            name: string;
         };
         CompetitorList: {
             competitors: components["schemas"]["BrandCompetitorRow"][];
@@ -1951,6 +2000,17 @@ export interface components {
             name: string;
             siteUrl?: string | null;
         };
+        CreateSiteDraft: {
+            /** @description Who buys from the brand, in the owner's words. The model uses it as a hint. */
+            audience?: string | null;
+            /** @description Market and language, for example `en-US` or `de-DE`. Stored on the project. */
+            locale: string;
+            /**
+             * Format: uuid
+             * @description The project; newest when omitted.
+             */
+            projectId?: string | null;
+        };
         CreateWebhook: {
             name: string;
             /** @description An `http` or `https` address that accepts `POST`. */
@@ -2029,6 +2089,27 @@ export interface components {
         };
         Destinations: {
             destinations: components["schemas"]["Destination"][];
+        };
+        Draft: {
+            /** @default [] */
+            audiences: components["schemas"]["Audience"][];
+            /** @default  */
+            companyName: string;
+            /** @default [] */
+            competitors: components["schemas"]["Competitor"][];
+            /** @default  */
+            description: string;
+            /** @default [] */
+            topics: components["schemas"]["Topic"][];
+        };
+        DraftPrompt: {
+            /**
+             * @description One of `INTENTS`.
+             * @default
+             */
+            intent: string;
+            /** @default  */
+            text: string;
         };
         EditRequest: {
             /**
@@ -2580,6 +2661,15 @@ export interface components {
         Revisions: {
             revisions: components["schemas"]["RevisionSummary"][];
         };
+        SiteDraft: {
+            draft?: null | components["schemas"]["Draft"];
+            /** @description Why the draft failed. The user fills in the steps by hand then. */
+            error?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description `queued`, `running`, `done` or `failed`. */
+            status: string;
+        };
         StartConnect: {
             /** @description Shown on the approval page, for example `Claude Code`. */
             name?: string | null;
@@ -2595,6 +2685,12 @@ export interface components {
             body: unknown;
             method: string;
             path: string;
+        };
+        Topic: {
+            /** @default  */
+            name: string;
+            /** @default [] */
+            prompts: components["schemas"]["DraftPrompt"][];
         };
         TopicRanking: {
             /** Format: int64 */
@@ -6511,6 +6607,92 @@ export interface operations {
         requestBody?: never;
         responses: {
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    create_site_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSiteDraft"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteDraft"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No model account is set */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    get_site_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The draft id */
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteDraft"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

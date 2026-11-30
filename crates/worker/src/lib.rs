@@ -6,12 +6,14 @@ pub mod pages;
 mod publish;
 mod research;
 mod scan;
+mod site_draft;
 
 use chrono::{DateTime, Duration, Utc};
 use openjam_core::{
     actions::QUEUE_CHECK,
     jobs::{self, FailOutcome, Job},
     research::QUEUE_RESEARCH,
+    site_draft::QUEUE_SITE_DRAFT,
     tracking::{self, QUEUE_JUDGE, QUEUE_SCAN},
 };
 use openjam_engines::Router;
@@ -29,6 +31,7 @@ pub const WORKER_QUEUES: &[&str] = &[
     QUEUE_UPDATE,
     QUEUE_RESEARCH,
     QUEUE_CHECK,
+    QUEUE_SITE_DRAFT,
     MAINTENANCE,
 ];
 /// A job still `running` after this long lost its worker. Longer than the 120 s provider limit.
@@ -73,6 +76,7 @@ async fn handle(svc: &Services, job: &Job) -> Result<Outcome, String> {
         QUEUE_UPDATE => content_update::handle(svc, job).await,
         QUEUE_RESEARCH => research::handle_research(svc, job).await,
         QUEUE_CHECK => research::handle_check(svc, job).await,
+        QUEUE_SITE_DRAFT => site_draft::handle(svc, job).await,
         MAINTENANCE => {
             let freed = jobs::requeue_stale(&svc.pool, STALE_SECS)
                 .await

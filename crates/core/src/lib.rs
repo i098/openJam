@@ -8,6 +8,7 @@ pub mod error;
 pub mod events;
 pub mod jobs;
 pub mod research;
+pub mod site_draft;
 pub mod tracking;
 pub mod tracking_parse;
 pub mod usage;

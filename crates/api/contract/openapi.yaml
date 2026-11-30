@@ -3598,6 +3598,81 @@ paths:
                 $ref: '#/components/schemas/ApiErrorBody'
       security:
       - bearerAuth: []
+  /v1/site-drafts:
+    post:
+      tags:
+      - Onboarding
+      summary: Draft the brand profile from the website
+      description: Reads the home page with the workspace's OpenAI or Claude account. Poll the draft until it is `done` or `failed`.
+      operationId: create_site_draft
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSiteDraft'
+        required: true
+      responses:
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteDraft'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: No model account is set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
+  /v1/site-drafts/{draftId}:
+    get:
+      tags:
+      - Onboarding
+      summary: Get a site draft
+      operationId: get_site_draft
+      parameters:
+      - name: draftId
+        in: path
+        description: The draft id
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteDraft'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
   /v1/usage:
     get:
       tags:
@@ -4605,6 +4680,15 @@ components:
         title:
           type: string
           description: The article headline.
+    Audience:
+      type: object
+      properties:
+        description:
+          type: string
+          default: ''
+        title:
+          type: string
+          default: ''
     AutomaticTopUp:
       type: object
       required:
@@ -4799,6 +4883,17 @@ components:
           format: date-time
         kind:
           type: string
+    Competitor:
+      type: object
+      properties:
+        domain:
+          type:
+          - string
+          - 'null'
+          default: null
+        name:
+          type: string
+          default: ''
     CompetitorList:
       type: object
       required:
@@ -5035,6 +5130,25 @@ components:
           type:
           - string
           - 'null'
+    CreateSiteDraft:
+      type: object
+      required:
+      - locale
+      properties:
+        audience:
+          type:
+          - string
+          - 'null'
+          description: Who buys from the brand, in the owner's words. The model uses it as a hint.
+        locale:
+          type: string
+          description: Market and language, for example `en-US` or `de-DE`. Stored on the project.
+        projectId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The project; newest when omitted.
     CreateWebhook:
       type: object
       required:
@@ -5201,6 +5315,40 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Destination'
+    Draft:
+      type: object
+      properties:
+        audiences:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+          default: []
+        companyName:
+          type: string
+          default: ''
+        competitors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Competitor'
+          default: []
+        description:
+          type: string
+          default: ''
+        topics:
+          type: array
+          items:
+            $ref: '#/components/schemas/Topic'
+          default: []
+    DraftPrompt:
+      type: object
+      properties:
+        intent:
+          type: string
+          description: One of `INTENTS`.
+          default: ''
+        text:
+          type: string
+          default: ''
     EditRequest:
       type: object
       required:
@@ -6497,6 +6645,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RevisionSummary'
+    SiteDraft:
+      type: object
+      required:
+      - id
+      - status
+      properties:
+        draft:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/Draft'
+            description: Set when `status` is `done`.
+        error:
+          type:
+          - string
+          - 'null'
+          description: Why the draft failed. The user fills in the steps by hand then.
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          description: '`queued`, `running`, `done` or `failed`.'
     StartConnect:
       type: object
       properties:
@@ -6526,6 +6696,17 @@ components:
           type: string
         path:
           type: string
+    Topic:
+      type: object
+      properties:
+        name:
+          type: string
+          default: ''
+        prompts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftPrompt'
+          default: []
     TopicRanking:
       type: object
       required:
