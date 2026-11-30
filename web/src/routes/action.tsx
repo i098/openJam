@@ -293,6 +293,7 @@ function Change({
   onDone: () => void
 }) {
   const client = useQueryClient()
+  const { projectId } = actionRoute.useParams()
   const item = useQuery({
     queryKey: ['content', contentId],
     queryFn: () => api<ContentItem>(`/v1/content/${contentId}`),
@@ -318,16 +319,25 @@ function Change({
     <Card
       title={discarded ? 'Change discarded' : 'Change ready'}
       action={
-        !discarded && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={discard.isPending}
-            onClick={() => discard.mutate()}
+        <span className="flex gap-2">
+          <Link
+            to="/p/$projectId/content/$contentId"
+            params={{ projectId, contentId }}
+            className="inline-flex h-7 items-center rounded-md border border-border px-2 text-sm font-medium hover:bg-primary-soft"
           >
-            {discard.isPending ? 'Discarding…' : 'Discard'}
-          </Button>
-        )
+            Open in editor
+          </Link>
+          {!discarded && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={discard.isPending}
+              onClick={() => discard.mutate()}
+            >
+              {discard.isPending ? 'Discarding…' : 'Discard'}
+            </Button>
+          )}
+        </span>
       }
     >
       <p className="mb-2 text-sm text-muted">

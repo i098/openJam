@@ -166,6 +166,15 @@ function Row({ action }: { action: Action }) {
           {action.impact.slice(1)} impact
         </p>
         <p className="truncate text-xs text-muted">{action.why}</p>
+        {action.contentId && (
+          <Link
+            to="/p/$projectId/content/$contentId"
+            params={{ projectId, contentId: action.contentId }}
+            className="text-xs underline"
+          >
+            Edit content
+          </Link>
+        )}
         {change.error && <Problem error={change.error} />}
       </Td>
       <Td label="Status">
