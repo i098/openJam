@@ -63,7 +63,15 @@ pub async fn get_usage(State(state): State<AppState>, principal: Principal) -> R
     .bind(workspace_id)
     .fetch_one(&state.pool)
     .await?;
+    let entries: Vec<UsageEntry> = sqlx::query_as(
+        "SELECT at, kind, provider, model, project_id, cost_cents::float8 AS cost_cents
+         FROM usage_ledger WHERE workspace_id = $1 ORDER BY at DESC, id DESC LIMIT 100",
+    )
+    .bind(workspace_id)
+    .fetch_all(&state.pool)
+    .await?;
     Ok(Json(Usage {
+        entries,
         scans_today,
         scan_cap_per_day: state.config.scan_cap_per_day,
         cost_cents_today: today,

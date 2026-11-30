@@ -13,6 +13,7 @@ import { cn } from '@/lib/cn'
 import { setTheme, type Theme, useTheme } from '@/lib/theme'
 import { BrandPage, ContextPage } from '@/routes/brand'
 import { NotificationsPage } from '@/routes/notifications'
+import { IntegrationsPage, UsagePage } from '@/routes/workspace'
 
 type ApiKeySummary = components['schemas']['ApiKeySummary']
 type IssuedApiKey = components['schemas']['IssuedApiKey']
@@ -48,6 +49,18 @@ const PAGES = {
     blurb: 'Standing rules and background text that every agent run reads.',
     render: (me) => <ContextPage me={me} />,
   },
+  integrations: {
+    label: 'Integrations',
+    icon: 'code',
+    blurb: 'Services that openJam connects to.',
+    render: (me) => <IntegrationsPage me={me} />,
+  },
+  usage: {
+    label: 'Usage',
+    icon: 'dashboard',
+    blurb: 'What this workspace spent, row by row from the usage ledger.',
+    render: () => <UsagePage />,
+  },
   developer: {
     label: 'Developer',
     icon: 'code',
@@ -63,7 +76,7 @@ export type SettingsPage = keyof typeof PAGES
 
 const GROUPS: { label: string; pages: SettingsPage[] }[] = [
   { label: 'User', pages: ['account', 'notifications', 'appearance'] },
-  { label: 'Workspace', pages: ['brand', 'context', 'developer'] },
+  { label: 'Workspace', pages: ['integrations', 'brand', 'context', 'usage', 'developer'] },
 ]
 
 export function validateSettingsSearch(s: Record<string, unknown>): {

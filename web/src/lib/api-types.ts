@@ -1056,14 +1056,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get /v1/projects/{projectId} (not built yet) */
+        /** Get a project */
         get: operations["get_project"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete (archive) a project */
+        delete: operations["archive_project"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename a project */
+        patch: operations["update_project"];
         trace?: never;
     };
     "/v1/prompts": {
@@ -2757,6 +2759,10 @@ export interface components {
             isActive?: boolean | null;
             quietHours?: null | components["schemas"]["QuietHours"];
         };
+        UpdateProject: {
+            /** @description 1 to 80 characters. */
+            name: string;
+        };
         UpdatePrompt: {
             branded?: boolean | null;
             intent?: string | null;
@@ -2774,6 +2780,8 @@ export interface components {
             cost_cents_month: number;
             /** Format: double */
             cost_cents_today: number;
+            /** @description The latest 100 ledger rows, newest first. */
+            entries: components["schemas"]["UsageEntry"][];
             /**
              * Format: int32
              * @description `null` when no cap is set. The default is no cap.
@@ -2784,6 +2792,19 @@ export interface components {
              * @description Scans started in the current UTC day.
              */
             scans_today: number;
+        };
+        /** @description One row of the usage ledger. */
+        UsageEntry: {
+            /** Format: date-time */
+            at: string;
+            /** Format: double */
+            cost_cents: number;
+            /** @description What spent it, for example `scan`. */
+            kind: string;
+            model?: string | null;
+            /** Format: uuid */
+            project_id?: string | null;
+            provider?: string | null;
         };
         VisibilityRun: {
             /**
@@ -5981,14 +6002,113 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Path parameter */
                 projectId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSummary"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    archive_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    update_project: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProject"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSummary"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

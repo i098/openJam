@@ -2958,17 +2958,103 @@ paths:
     get:
       tags:
       - Projects
-      summary: Get /v1/projects/{projectId} (not built yet)
+      summary: Get a project
       operationId: get_project
       parameters:
       - name: projectId
         in: path
-        description: Path parameter
         required: true
         schema:
           type: string
+          format: uuid
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSummary'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
+    delete:
+      tags:
+      - Projects
+      summary: Delete (archive) a project
+      operationId: archive_project
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: ''
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
+    patch:
+      tags:
+      - Projects
+      summary: Rename a project
+      operationId: update_project
+      parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProject'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectSummary'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
           description: ''
           content:
             application/json:
@@ -6910,6 +6996,14 @@ components:
           - type: 'null'
           - $ref: '#/components/schemas/QuietHours'
             description: An object sets quiet hours. `null` clears them. Leave it out to keep them.
+    UpdateProject:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          description: 1 to 80 characters.
     UpdatePrompt:
       type: object
       properties:
@@ -6954,6 +7048,7 @@ components:
       - scans_today
       - cost_cents_today
       - cost_cents_month
+      - entries
       properties:
         cost_cents_month:
           type: number
@@ -6961,6 +7056,11 @@ components:
         cost_cents_today:
           type: number
           format: double
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/UsageEntry'
+          description: The latest 100 ledger rows, newest first.
         scan_cap_per_day:
           type:
           - integer
@@ -6972,6 +7072,36 @@ components:
           type: integer
           format: int64
           description: Scans started in the current UTC day.
+    UsageEntry:
+      type: object
+      description: One row of the usage ledger.
+      required:
+      - at
+      - kind
+      - cost_cents
+      properties:
+        at:
+          type: string
+          format: date-time
+        cost_cents:
+          type: number
+          format: double
+        kind:
+          type: string
+          description: What spent it, for example `scan`.
+        model:
+          type:
+          - string
+          - 'null'
+        project_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        provider:
+          type:
+          - string
+          - 'null'
     VisibilityRun:
       type: object
       required:

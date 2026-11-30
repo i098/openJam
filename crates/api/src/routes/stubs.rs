@@ -172,17 +172,6 @@ pub async fn create_site_change_pull_request(
 }
 
 #[utoipa::path(
-    get, path = "/v1/projects/{projectId}", tag = "Projects", operation_id = "get_project",
-    summary = "Get /v1/projects/{projectId} (not built yet)",
-        security(("bearerAuth" = [])),
-    params(("projectId" = String, Path, description = "Path parameter")),
-    responses((status = 501, body = ApiErrorBody))
-)]
-pub async fn get_project(_principal: crate::auth::Principal) -> crate::Result<()> {
-    Err(crate::ApiError(openjam_core::Error::NotImplemented))
-}
-
-#[utoipa::path(
     get, path = "/v1/billing", tag = "Billing", operation_id = "get_billing",
     summary = "Get /v1/billing (not built yet)",
         security(("bearerAuth" = [])),
@@ -240,7 +229,6 @@ pub fn stub_routes() -> utoipa_axum::router::OpenApiRouter<crate::state::AppStat
         .routes(utoipa_axum::routes!(get_site_change))
         .routes(utoipa_axum::routes!(discard_site_change))
         .routes(utoipa_axum::routes!(create_site_change_pull_request))
-        .routes(utoipa_axum::routes!(get_project))
         .routes(utoipa_axum::routes!(get_billing))
         .routes(utoipa_axum::routes!(set_usage_cap))
         .routes(utoipa_axum::routes!(get_engines))

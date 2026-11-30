@@ -28,6 +28,11 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
             projects::create_project
         ))
         .routes(utoipa_axum::routes!(
+            projects::get_project,
+            projects::update_project,
+            projects::archive_project
+        ))
+        .routes(utoipa_axum::routes!(
             keys::list_api_keys,
             keys::create_api_key
         ))

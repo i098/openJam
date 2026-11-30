@@ -9,6 +9,7 @@ import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import type { AnalyticsOverview } from '@/lib/views'
 import { ago } from '@/lib/views'
+import { AccuracyTab } from '@/routes/analytics/accuracy'
 import { AnswersTab } from '@/routes/analytics/answers'
 import { CompetitorsTab } from '@/routes/analytics/competitors'
 import { Overview, RANGES, type Range } from '@/routes/analytics/overview'
@@ -188,7 +189,9 @@ function Analytics() {
             sentiment: search.sentiment,
           }}
         />
-      ) : tab === 'overview' || tab === 'competitors' ? (
+      ) : tab === 'accuracy' ? (
+        <AccuracyTab data={data} projectId={projectId} range={range} provider={provider} />
+      ) : (
         <>
           {overview.isPending && <Loading />}
           {overview.error && <Problem error={overview.error} />}
@@ -213,21 +216,7 @@ function Analytics() {
               />
             ))}
         </>
-      ) : (
-        <ComingSoon label={TABS.find((t) => t.id === tab)?.label ?? ''} />
       )}
     </div>
-  )
-}
-
-function ComingSoon({ label }: { label: string }) {
-  return (
-    <section className="rounded-lg border border-dashed border-border px-6 py-12 text-center">
-      <h2>{label} is coming soon</h2>
-      <p className="mx-auto mt-1 max-w-prose text-muted">
-        This tab is not built yet. The Overview tab already shows the numbers that this tab will
-        break down.
-      </p>
-    </section>
   )
 }

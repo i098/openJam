@@ -892,6 +892,33 @@ const routes: Record<string, (ctx: Ctx) => Response> = {
   },
   'GET /v1/projects': () => json({ projects }),
   'POST /v1/projects': createProject,
+  'GET /v1/webhooks': () =>
+    json({
+      webhooks: [
+        {
+          id: 'wh1',
+          name: 'Ops',
+          url: 'https://hooks.example.com/ops',
+          enabled: true,
+          createdAt: new Date(now - 9 * day).toISOString(),
+        },
+      ],
+    }),
+  'GET /v1/usage': () =>
+    json({
+      scans_today: 2,
+      scan_cap_per_day: 10,
+      cost_cents_today: 84,
+      cost_cents_month: 1312.5,
+      entries: Array.from({ length: 8 }, (_, i) => ({
+        at: new Date(now - i * 7 * 3_600_000).toISOString(),
+        kind: i % 3 ? 'scan' : 'agent',
+        provider: ['openai', 'gemini', 'perplexity'][i % 3],
+        model: null,
+        project_id: projects[0]?.id ?? null,
+        cost_cents: 42 - i * 3,
+      })),
+    }),
   'GET /v1/brand': () => json(brandProfile()),
   'PATCH /v1/brand': ({ body }) => {
     if (body.baseVersion != null && body.baseVersion !== brand.version)
@@ -1127,6 +1154,22 @@ function contentItem(id: string) {
   }
 }
 
+function projectRoute(path: string, method: string, body: Record<string, unknown>) {
+  const id = path.match(/^\/v1\/projects\/([^/]+)$/)?.[1]
+  if (!id) return null
+  const found = projects.find((p) => p.id === id)
+  if (!found) return fail(404, 'not_found', 'project not found')
+  if (method === 'DELETE') {
+    projects = projects.filter((p) => p !== found)
+    return new Response(null, { status: 204 })
+  }
+  const name = String(body.name ?? '').trim()
+  if (method === 'PATCH' && !name)
+    return fail(400, 'invalid_request', 'name must be 1 to 80 characters')
+  if (method === 'PATCH') found.name = name
+  return json(found)
+}
+
 function handle(request: Request, body: Body): Response {
   const url = new URL(request.url)
   const { method } = request
@@ -1140,7 +1183,8 @@ function handle(request: Request, body: Body): Response {
   const content =
     contentRoute(url.pathname, method, body as Record<string, unknown>) ??
     destinationRoute(url.pathname, method, body as Record<string, unknown>) ??
-    ruleRoute(url.pathname, method, body as Record<string, unknown>)
+    ruleRoute(url.pathname, method, body as Record<string, unknown>) ??
+    projectRoute(url.pathname, method, body as Record<string, unknown>)
   if (content) return content
   const key = url.pathname.match(/^\/v1\/api-keys\/([^/]+)$/)
   if (key && method === 'DELETE') {
