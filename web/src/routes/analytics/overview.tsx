@@ -18,14 +18,6 @@ export const RANGES = [7, 30, 90] as const
 export type Range = (typeof RANGES)[number]
 
 /** "3m ago", "9h ago", "2d ago". */
-export function ago(when: Date | string | number): string {
-  const minutes = Math.max(0, Math.round((Date.now() - new Date(when).getTime()) / 60_000))
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${minutes}m ago`
-  if (minutes < 1440) return `${Math.round(minutes / 60)}h ago`
-  return `${Math.round(minutes / 1440)}d ago`
-}
-
 const SERIES = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)']
 const LEADERS_SHOWN = 5
 const PROVIDERS_SHOWN = 3

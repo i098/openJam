@@ -7,8 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Card, Loading, Pill, Problem, TableBox, Td, th } from '@/components/ui/kit'
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
-import { ago } from '@/routes/analytics/overview'
-import { DELIVERY_LABELS, DELIVERY_TONES } from '@/routes/content'
+import { ago, DELIVERY_LABELS, DELIVERY_TONES } from '@/lib/views'
 import { shellRoute } from '@/routes/shell'
 
 type Destination = components['schemas']['Destination']

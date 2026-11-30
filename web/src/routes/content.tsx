@@ -10,7 +10,7 @@ import { Card, Loading, Pill, Problem } from '@/components/ui/kit'
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { applyFormat, FORMATS, type Format } from '@/lib/markdown'
-import { ago } from '@/routes/analytics/overview'
+import { ago, DELIVERY_LABELS, DELIVERY_TONES } from '@/lib/views'
 import { shellRoute } from '@/routes/shell'
 
 type ContentItem = components['schemas']['ContentItem']
@@ -21,20 +21,6 @@ type Destinations = components['schemas']['Destinations']
 type Deliveries = components['schemas']['Deliveries']
 type AddedRevision = components['schemas']['AddedRevision']
 
-export const DELIVERY_LABELS: Record<string, string> = {
-  scheduled: 'Scheduled',
-  in_review: 'PR open',
-  live: 'Live',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-}
-export const DELIVERY_TONES: Record<string, 'neutral' | 'good' | 'warn' | 'bad'> = {
-  scheduled: 'neutral',
-  in_review: 'warn',
-  live: 'good',
-  failed: 'bad',
-  cancelled: 'neutral',
-}
 const SOURCES: Record<string, string> = { pipeline: 'Jam', human: 'You', agent: 'Agent' }
 
 export const contentRoute = createRoute({

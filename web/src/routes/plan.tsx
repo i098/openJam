@@ -10,8 +10,7 @@ import { ChoiceMenu, Popover } from '@/components/ui/popover'
 import { api } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { cn } from '@/lib/cn'
-import { STATUS_LABELS, STATUS_TONES } from '@/lib/views'
-import { ago } from '@/routes/analytics/overview'
+import { ago, STATUS_LABELS, STATUS_TONES } from '@/lib/views'
 import { shellRoute } from '@/routes/shell'
 
 type Action = components['schemas']['Action']
