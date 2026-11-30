@@ -45,9 +45,7 @@ function Dashboard() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">
-            {data?.project.brandName ?? 'Dashboard'}
-          </h1>
+          <h1 className="truncate">{data?.project.brandName ?? 'Dashboard'}</h1>
           {data && <p className="text-sm">{data.project.siteDomain}</p>}
         </div>
         <div className="flex flex-wrap items-start gap-3">
@@ -60,7 +58,7 @@ function Dashboard() {
                 aria-pressed={days === range}
                 onClick={() => setDays(range)}
                 className={cn(
-                  'h-8 whitespace-nowrap rounded px-3 text-sm font-medium',
+                  'h-7 whitespace-nowrap rounded px-3 font-medium',
                   days === range ? 'bg-primary text-primary-foreground' : 'hover:bg-surface',
                 )}
               >
@@ -256,11 +254,9 @@ function MetricCard({
   lowerIsBetter?: boolean
 }) {
   return (
-    <div className="rounded-lg border border-border bg-surface p-4">
-      <p className="text-sm font-medium">{label}</p>
-      <p className="mt-1 text-4xl font-semibold tracking-tight">
-        {num(metric.value, digits, unit)}
-      </p>
+    <div className="rounded-lg border border-border bg-card p-4">
+      <p className="label-mono">{label}</p>
+      <p className="mt-1 text-2xl font-medium">{num(metric.value, digits, unit)}</p>
       <p className="mt-1 text-sm">
         {metric.deltaAvailable ? (
           <Delta

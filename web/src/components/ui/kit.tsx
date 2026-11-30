@@ -17,10 +17,10 @@ export function Card({
   className?: string
 }) {
   return (
-    <section className={cn('rounded-lg border border-border bg-background p-4 sm:p-5', className)}>
+    <section className={cn('rounded-lg border border-border bg-card p-4 sm:p-5', className)}>
       {(title || action) && (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          {title && <h2 className="text-base font-semibold">{title}</h2>}
+          {title && <h2 className="font-semibold">{title}</h2>}
           {action}
         </div>
       )}
@@ -91,8 +91,7 @@ export function TableBox({ children }: { children: ReactNode }) {
   )
 }
 
-export const th =
-  'whitespace-nowrap py-2 pr-4 text-xs font-medium uppercase tracking-wide text-muted'
+export const th = 'label-mono whitespace-nowrap py-2 pr-4'
 
 /** `label` is the column name, shown beside the value on a phone. */
 export function Td({
@@ -110,7 +109,7 @@ export function Td({
       className={cn(
         'border-t border-border py-2 pr-4 max-sm:flex max-sm:items-baseline max-sm:gap-3 max-sm:border-0 max-sm:py-0.5 max-sm:pr-0',
         label &&
-          'max-sm:justify-between max-sm:before:text-xs max-sm:before:uppercase max-sm:before:text-muted max-sm:before:content-[attr(data-label)]',
+          'max-sm:justify-between max-sm:before:label-mono max-sm:before:content-[attr(data-label)]',
         className,
       )}
     >

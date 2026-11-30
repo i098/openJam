@@ -33,7 +33,7 @@ function Field({ id, label, children }: { id: string; label: string; children: R
 }
 
 const textarea =
-  'min-h-28 w-full rounded-md border border-border bg-background px-3 py-2 text-sm font-normal outline-none focus:border-primary focus:ring-2 focus:ring-primary/20'
+  'min-h-28 w-full rounded-md border border-input bg-card px-3 py-2 text-sm font-normal'
 
 function Setup() {
   const [step, setStep] = useState(0)
@@ -96,7 +96,7 @@ function Setup() {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Set up a project</h1>
+        <h1>Set up a project</h1>
         <ol className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Steps">
           {STEPS.map((name, i) => (
             <li

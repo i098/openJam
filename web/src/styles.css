@@ -1,25 +1,116 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist-mono";
 
-@theme {
-  --color-background: hsl(0 0% 100%);
-  --color-foreground: hsl(240 10% 6%);
-  --color-muted: hsl(240 5% 38%);
-  --color-border: hsl(240 6% 90%);
-  --color-surface: hsl(240 20% 98%);
-  --color-primary: hsl(168 76% 30%);
-  --color-primary-foreground: hsl(0 0% 100%);
-  --color-primary-soft: hsl(168 50% 94%);
-  --color-danger: hsl(0 72% 46%);
-  --color-success: hsl(145 63% 30%);
-  --color-warning: hsl(32 90% 36%);
-  --color-series-1: hsl(168 76% 30%);
-  --color-series-2: hsl(222 70% 52%);
-  --color-series-3: hsl(32 90% 48%);
-  --color-series-4: hsl(330 60% 48%);
+/* The `dark` class on <html> switches the palette; see lib/theme.ts. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --background: #f6f6f7;
+  --foreground: #3d3b4f;
+  --card: #fbfbfc;
+  --muted-foreground: #656376;
+  --surface: #eeeeee;
+  --accent: #e9e8ec;
+  --border: #e2e1e6;
+  --input: #8f8d9b;
+  --ring: #4d6bff;
+  --primary: #2d2a3a;
+  --primary-foreground: #f4f3f6;
+  --danger: #c4283a;
+  --success: #1f7a4d;
+  --warning: #a97d3a;
+  --sidebar: #f3f3f4;
+  --sidebar-foreground: #4f4d60;
+  --series-1: #fa114e;
+  --series-2: #4d6bff;
+  --series-3: #a97d3a;
+  --series-4: #1f9d6b;
 }
 
-body {
-  @apply bg-background text-foreground antialiased;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-variant-numeric: tabular-nums;
+.dark {
+  color-scheme: dark;
+  --background: #1c1b24;
+  --foreground: #ecebf2;
+  --card: #24232e;
+  --muted-foreground: #a4a2b0;
+  --surface: #2a2934;
+  --accent: #2e2d39;
+  --border: #34323f;
+  --input: #78758a;
+  --ring: #8aa0ff;
+  --primary: #f4f3f6;
+  --primary-foreground: #1c1b24;
+  --danger: #f26b74;
+  --success: #5fcf8f;
+  --warning: #e8b85c;
+  --sidebar: #1c1b24;
+  --sidebar-foreground: #c9c7d4;
+  --series-1: #ff4f7d;
+  --series-2: #8aa0ff;
+  --series-3: #e8b85c;
+  --series-4: #5fcf8f;
+}
+
+@theme {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted-foreground);
+  --color-surface: var(--surface);
+  --color-primary-soft: var(--accent);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Dense app scale: 12px body, 11px captions, 15px section headings. */
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.75rem;
+  --text-sm--line-height: 1rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.25rem;
+
+  --radius-sm: 3px;
+  --radius-md: 3px;
+  --radius-lg: 10px;
+  --radius-xl: 10px;
+
+  --shadow-popover: 0 2px 4px #0000000d, 0 8px 20px #0000000f;
+}
+
+@layer base {
+  body {
+    @apply bg-background font-sans text-sm text-foreground antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  h1 {
+    @apply text-[13px]/[17.5px] font-semibold tracking-[-0.01em];
+  }
+  h2 {
+    @apply text-[15px]/[19.5px] font-semibold tracking-[-0.01em];
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-1 outline-ring;
+  }
+}
+
+/* Section labels: uppercase mono. */
+@utility label-mono {
+  @apply font-mono text-[11px] font-normal uppercase tracking-wider text-muted;
 }

@@ -1,7 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
-import { createRoute, Link, Outlet, redirect, useNavigate, useParams } from '@tanstack/react-router'
-import { Button } from '@/components/ui/button'
+import {
+  createRoute,
+  Link,
+  Outlet,
+  redirect,
+  useNavigate,
+  useParams,
+  useRouterState,
+} from '@tanstack/react-router'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { api, type Me, type ProjectSummary, queryClient, session } from '@/lib/api'
+import { cn } from '@/lib/cn'
+import { setTheme, type Theme, useTheme } from '@/lib/theme'
 import { rootRoute } from '@/router'
 
 /** Loads the session, or sends the visitor to the sign-in page. */
@@ -31,17 +41,68 @@ export const shellRoute = createRoute({
   component: Shell,
 })
 
+const COLLAPSE_KEY = 'sidebar'
+
+const icons = {
+  dashboard: 'M3 3h7v7H3zM14 3h7v4h-7zM14 11h7v10h-7zM3 14h7v7H3z',
+  prompts: 'M4 5h16M4 12h16M4 19h10',
+  panel: 'M3 4h18v16H3zM9 4v16',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  chevron: 'm6 9 6 6 6-6',
+  plus: 'M12 5v14M5 12h14',
+  logout: 'M9 21H5V3h4M16 17l5-5-5-5M21 12H9',
+  check: 'M5 12l5 5L20 7',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
+  system: 'M3 4h18v12H3zM8 20h8M12 16v4',
+} as const
+
+function Icon({ name, className }: { name: keyof typeof icons; className?: string }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn('size-4 shrink-0', className)}
+    >
+      <path d={icons[name]} />
+    </svg>
+  )
+}
+
 const navLink =
-  'rounded-md px-3 py-1.5 text-sm font-medium hover:bg-surface aria-[current=page]:bg-primary-soft aria-[current=page]:text-primary'
+  'flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm hover:bg-primary-soft aria-[current=page]:bg-primary-soft aria-[current=page]:font-medium aria-[current=page]:text-foreground'
+
+const THEMES: { id: Theme; label: string; icon: keyof typeof icons }[] = [
+  { id: 'light', label: 'Light', icon: 'sun' },
+  { id: 'dark', label: 'Dark', icon: 'moon' },
+  { id: 'system', label: 'System', icon: 'system' },
+]
 
 function Shell() {
   const me = shellRoute.useLoaderData()
   const { projectId } = useParams({ strict: false })
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
   const navigate = useNavigate()
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1')
+  const [drawer, setDrawer] = useState(false)
   const projects = useQuery({
     queryKey: ['projects'],
     queryFn: () => api<{ projects: ProjectSummary[] }>('/v1/projects'),
   })
+
+  // The drawer is a phone-only control: close it after every navigation.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the trigger
+  useEffect(() => setDrawer(false), [pathname])
+
+  function toggleCollapsed() {
+    localStorage.setItem(COLLAPSE_KEY, collapsed ? '0' : '1')
+    setCollapsed(!collapsed)
+  }
 
   async function signOut() {
     await api('/auth/logout', { method: 'POST' }).catch(() => null)
@@ -49,16 +110,47 @@ function Shell() {
     await navigate({ to: '/login' })
   }
 
+  const projectName = projects.data?.projects.find((p) => p.id === projectId)?.name
+  const crumbs = [
+    ...(projectName ? [projectName] : []),
+    pathname === '/start'
+      ? 'Set up a project'
+      : pathname.endsWith('/prompts')
+        ? 'Prompts'
+        : pathname.includes('/prompts/')
+          ? 'Prompt'
+          : 'Dashboard',
+  ]
+  // Labels hide on a collapsed desktop sidebar. On a phone the drawer is always full width.
+  const label = collapsed ? 'md:hidden' : ''
+
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-border bg-background">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
-          <Link to="/" className="text-lg font-semibold tracking-tight">
+    <div className="flex min-h-dvh">
+      {drawer && (
+        <button
+          type="button"
+          aria-label="Close navigation"
+          className="fixed inset-0 z-20 bg-foreground/40 md:hidden"
+          onClick={() => setDrawer(false)}
+        />
+      )}
+      <aside
+        aria-label="Navigation"
+        className={cn(
+          'fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-border bg-sidebar text-sidebar-foreground transition-transform md:sticky md:top-0 md:h-dvh md:translate-x-0 md:transition-[width]',
+          drawer ? 'translate-x-0' : '-translate-x-full',
+          collapsed && 'md:w-[52px]',
+        )}
+      >
+        <div className="flex h-10 items-center gap-2 px-3.5">
+          <Link to="/" className={cn('font-semibold text-foreground', label)}>
             openJam
           </Link>
+        </div>
+        <div className={cn('px-2.5 pb-2', label)}>
           <select
             aria-label="Project"
-            className="h-9 min-w-0 max-w-[14rem] flex-1 truncate text-ellipsis sm:flex-none rounded-md border border-border bg-background py-0 pl-2 pr-6 text-sm"
+            className="h-8 w-full truncate rounded-md border border-border bg-card pl-2 pr-6 text-sm text-foreground"
             value={projectId ?? ''}
             onChange={(e) =>
               e.target.value === '+'
@@ -74,30 +166,205 @@ function Shell() {
             ))}
             <option value="+">New project…</option>
           </select>
-          <span className="ml-auto hidden truncate text-sm sm:inline">{me.user.email}</span>
-          <Button variant="ghost" size="sm" className="shrink-0 max-sm:ml-auto" onClick={signOut}>
-            Sign out
-          </Button>
-          {projectId && (
-            <nav aria-label="Project" className="flex w-full gap-1">
+        </div>
+        <nav aria-label="Project" className="flex flex-col gap-0.5 px-2 pt-1">
+          {projectId ? (
+            <>
               <Link
                 to="/p/$projectId"
                 params={{ projectId }}
                 activeOptions={{ exact: true }}
                 className={navLink}
+                title="Dashboard"
               >
-                Dashboard
+                <Icon name="dashboard" />
+                <span className={label}>Dashboard</span>
               </Link>
-              <Link to="/p/$projectId/prompts" params={{ projectId }} className={navLink}>
-                Prompts
+              <Link
+                to="/p/$projectId/prompts"
+                params={{ projectId }}
+                className={navLink}
+                title="Prompts"
+              >
+                <Icon name="prompts" />
+                <span className={label}>Prompts</span>
               </Link>
-            </nav>
+            </>
+          ) : (
+            <Link to="/start" className={navLink} title="Set up a project">
+              <Icon name="plus" />
+              <span className={label}>Set up a project</span>
+            </Link>
           )}
+        </nav>
+        <div className="mt-auto border-t border-border p-2">
+          <UserMenu
+            name={me.user.name || me.user.email}
+            email={me.user.email}
+            labelClass={label}
+            onSignOut={signOut}
+          />
         </div>
-      </header>
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <Outlet />
-      </main>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-10 items-center gap-2 border-b border-border px-3 md:px-4">
+          <button
+            type="button"
+            aria-label="Open navigation"
+            className="grid size-7 place-items-center rounded-md hover:bg-primary-soft md:hidden"
+            onClick={() => setDrawer(true)}
+          >
+            <Icon name="menu" />
+          </button>
+          <button
+            type="button"
+            aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+            aria-expanded={!collapsed}
+            className="hidden size-7 place-items-center rounded-md hover:bg-primary-soft md:grid"
+            onClick={toggleCollapsed}
+          >
+            <Icon name="panel" />
+          </button>
+          <nav aria-label="Breadcrumb" className="min-w-0 font-mono text-[12px] text-muted">
+            <ol className="flex min-w-0 items-center gap-1.5">
+              {crumbs.map((crumb, i) => (
+                <li
+                  key={crumb}
+                  aria-current={i === crumbs.length - 1 ? 'page' : undefined}
+                  className={cn(
+                    'truncate',
+                    i === crumbs.length - 1 && 'text-foreground',
+                    i < crumbs.length - 1 && "after:ml-1.5 after:content-['/']",
+                  )}
+                >
+                  {crumb}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        </div>
+        <main className="mx-auto w-full max-w-[1348px] px-4 py-6 sm:px-12 sm:py-8">
+          <Outlet />
+        </main>
+      </div>
     </div>
+  )
+}
+
+function UserMenu({
+  name,
+  email,
+  labelClass,
+  onSignOut,
+}: {
+  name: string
+  email: string
+  labelClass: string
+  onSignOut: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const theme = useTheme()
+  const root = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (
+        e instanceof KeyboardEvent ? e.key === 'Escape' : !root.current?.contains(e.target as Node)
+      )
+        setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+
+  const item =
+    'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm hover:bg-primary-soft'
+
+  return (
+    <div ref={root} className="relative">
+      {open && (
+        <div
+          role="menu"
+          aria-label="User menu"
+          className="absolute bottom-full left-0 z-40 mb-2 w-56 rounded-lg border border-border bg-card p-1 text-foreground shadow-popover"
+        >
+          <div className="px-2.5 py-2">
+            <p className="truncate font-medium">{name}</p>
+            {name !== email && <p className="truncate text-muted">{email}</p>}
+          </div>
+          <fieldset className="border-t border-border py-1">
+            <legend className="label-mono px-2.5 py-1">Theme</legend>
+            {THEMES.map((t) => (
+              <MenuButton
+                key={t.id}
+                className={item}
+                checked={theme === t.id}
+                onClick={() => setTheme(t.id)}
+              >
+                <Icon name={t.icon} />
+                {t.label}
+              </MenuButton>
+            ))}
+          </fieldset>
+          <div className="border-t border-border pt-1">
+            <button
+              type="button"
+              role="menuitem"
+              className={cn(item, 'text-danger')}
+              onClick={onSignOut}
+            >
+              <Icon name="logout" />
+              Sign out
+            </button>
+          </div>
+        </div>
+      )}
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title={name}
+        className="flex h-9 w-full items-center gap-2.5 rounded-md px-1.5 text-left hover:bg-primary-soft"
+        onClick={() => setOpen(!open)}
+      >
+        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-[11px] font-medium uppercase text-primary-foreground">
+          {name.slice(0, 1)}
+        </span>
+        <span className={cn('min-w-0 flex-1 truncate text-sm text-foreground', labelClass)}>
+          {name}
+        </span>
+        <Icon name="chevron" className={cn('rotate-180', labelClass)} />
+      </button>
+    </div>
+  )
+}
+
+function MenuButton({
+  checked,
+  className,
+  onClick,
+  children,
+}: {
+  checked: boolean
+  className: string
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={checked}
+      className={className}
+      onClick={onClick}
+    >
+      {children}
+      {checked && <Icon name="check" className="ml-auto" />}
+    </button>
   )
 }

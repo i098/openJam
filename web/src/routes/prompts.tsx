@@ -44,7 +44,7 @@ function PromptsPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Prompts</h1>
+          <h1>Prompts</h1>
           {list.data?.counts && (
             <p className="text-sm">
               {list.data.counts.tracked} tracked, {list.data.counts.paused} paused
@@ -67,7 +67,7 @@ function PromptsPage() {
           />
           <select
             aria-label="Topic"
-            className="h-10 rounded-md border border-border bg-background px-2 text-sm"
+            className="h-8 rounded-md border border-input bg-card px-2 text-sm"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
           >

@@ -4,11 +4,7 @@ import { cn } from '@/lib/cn'
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
-      className={cn(
-        'h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none',
-        'focus:border-primary focus:ring-2 focus:ring-primary/20',
-        className,
-      )}
+      className={cn('h-8 w-full rounded-md border border-input bg-card px-3 text-sm', className)}
       {...props}
     />
   )

@@ -3,14 +3,15 @@ import type { ButtonHTMLAttributes } from 'react'
 import { cn } from '@/lib/cn'
 
 const button = cva(
-  'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+  'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors disabled:opacity-50',
   {
     variants: {
       variant: {
         default: 'bg-primary text-primary-foreground hover:opacity-90',
-        ghost: 'hover:bg-surface',
+        outline: 'border border-border bg-card hover:bg-primary-soft',
+        ghost: 'hover:bg-primary-soft',
       },
-      size: { default: 'h-10 px-4', sm: 'h-8 px-3 text-xs' },
+      size: { default: 'h-8 px-3', sm: 'h-7 px-2' },
     },
     defaultVariants: { variant: 'default', size: 'default' },
   },
