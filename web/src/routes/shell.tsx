@@ -90,11 +90,9 @@ function Shell() {
     ...(projectName ? [projectName] : []),
     pathname === '/start'
       ? 'Set up a project'
-      : pathname.endsWith('/prompts')
-        ? 'Prompts'
-        : pathname.includes('/prompts/')
-          ? 'Prompt'
-          : 'Analytics',
+      : pathname.includes('/prompts/')
+        ? 'Prompt'
+        : 'Analytics',
   ]
   // Labels hide on a collapsed desktop sidebar. On a phone the drawer is always full width.
   const label = collapsed ? 'md:hidden' : ''
@@ -144,27 +142,16 @@ function Shell() {
         </div>
         <nav aria-label="Project" className="flex flex-col gap-0.5 px-2 pt-1">
           {projectId ? (
-            <>
-              <Link
-                to="/p/$projectId"
-                params={{ projectId }}
-                activeOptions={{ exact: true }}
-                className={navLink}
-                title="Analytics"
-              >
-                <Icon name="dashboard" />
-                <span className={label}>Analytics</span>
-              </Link>
-              <Link
-                to="/p/$projectId/prompts"
-                params={{ projectId }}
-                className={navLink}
-                title="Prompts"
-              >
-                <Icon name="prompts" />
-                <span className={label}>Prompts</span>
-              </Link>
-            </>
+            <Link
+              to="/p/$projectId"
+              params={{ projectId }}
+              activeOptions={{ exact: true }}
+              className={navLink}
+              title="Analytics"
+            >
+              <Icon name="dashboard" />
+              <span className={label}>Analytics</span>
+            </Link>
           ) : (
             <Link to="/start" className={navLink} title="Set up a project">
               <Icon name="plus" />

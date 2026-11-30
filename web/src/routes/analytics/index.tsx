@@ -1,4 +1,4 @@
-// The analytics area: one header, a tab row, and a body per tab. Only Overview is built.
+// The analytics area: one header, a tab row, and a body per tab. Overview and Prompts are built.
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createRoute, Link, useNavigate } from '@tanstack/react-router'
@@ -8,7 +8,8 @@ import { Loading, Problem, ScanStatus, useScan } from '@/components/ui/kit'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import type { AnalyticsOverview } from '@/lib/views'
-import { ago, Overview, RANGES, type Range } from '@/routes/analytics-overview'
+import { ago, Overview, RANGES, type Range } from '@/routes/analytics/overview'
+import { PromptsTab } from '@/routes/analytics/prompts'
 import { shellRoute } from '@/routes/shell'
 
 const TABS = [
@@ -22,7 +23,13 @@ const TABS = [
 ] as const
 type Tab = (typeof TABS)[number]['id']
 
-type AnalyticsSearch = { tab?: Tab; range?: Range; provider?: string; segment?: string }
+type AnalyticsSearch = {
+  tab?: Tab
+  range?: Range
+  provider?: string
+  segment?: string
+  edit?: true
+}
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
 
@@ -34,13 +41,14 @@ export const analyticsRoute = createRoute({
     range: RANGES.find((r) => r === Number(s.range)),
     provider: text(s.provider),
     segment: text(s.segment),
+    edit: s.tab === 'prompts' && (s.edit === true || s.edit === 'true') ? true : undefined,
   }),
   component: Analytics,
 })
 
 function Analytics() {
   const { projectId } = analyticsRoute.useParams()
-  const { tab = 'overview', range = 30, provider, segment } = analyticsRoute.useSearch()
+  const { tab = 'overview', range = 30, provider, segment, edit } = analyticsRoute.useSearch()
   const overview = useQuery({
     queryKey: ['overview', projectId, range, provider, segment],
     queryFn: () => {
@@ -118,7 +126,11 @@ function Analytics() {
             onClick={() =>
               navigate({
                 to: '.',
-                search: (prev) => ({ ...prev, tab: t.id === 'overview' ? undefined : t.id }),
+                search: (prev) => ({
+                  ...prev,
+                  tab: t.id === 'overview' ? undefined : t.id,
+                  edit: undefined,
+                }),
               })
             }
             className="-mb-px whitespace-nowrap border-b-2 border-transparent px-2.5 py-2 text-muted hover:text-foreground aria-selected:border-primary aria-selected:font-medium aria-selected:text-foreground"
@@ -128,7 +140,16 @@ function Analytics() {
         ))}
       </div>
 
-      {tab !== 'overview' ? (
+      {tab === 'prompts' ? (
+        <PromptsTab
+          projectId={projectId}
+          range={range}
+          provider={provider}
+          segment={segment}
+          editing={!!edit}
+          providers={data?.providers ?? []}
+        />
+      ) : tab !== 'overview' ? (
         <ComingSoon label={TABS.find((t) => t.id === tab)?.label ?? ''} />
       ) : (
         <>

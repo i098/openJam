@@ -6,6 +6,8 @@ const icons = {
   panel: 'M3 4h18v16H3zM9 4v16',
   menu: 'M4 6h16M4 12h16M4 18h16',
   chevron: 'm6 9 6 6 6-6',
+  next: 'm9 6 6 6-6 6',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5',
   plus: 'M12 5v14M5 12h14',
   logout: 'M9 21H5V3h4M16 17l5-5-5-5M21 12H9',
   check: 'M5 12l5 5L20 7',

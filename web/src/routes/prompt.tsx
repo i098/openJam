@@ -45,8 +45,9 @@ function PromptDetail() {
   return (
     <div className="flex flex-col gap-5">
       <Link
-        to="/p/$projectId/prompts"
+        to="/p/$projectId"
         params={{ projectId }}
+        search={{ tab: 'prompts' }}
         className="text-sm font-medium text-primary underline underline-offset-4"
       >
         All prompts
