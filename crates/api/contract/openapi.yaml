@@ -2345,6 +2345,39 @@ paths:
       security:
       - bearerAuth: []
   /v1/notification-rules/{category}:
+    delete:
+      tags:
+      - Notifications
+      summary: Reset a notification rule
+      operationId: delete_notification_rule
+      parameters:
+      - name: category
+        in: path
+        description: '`action_required`, `error`, `status_update`, `insight` or `completion`'
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The default rule now in force
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationRule'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
     patch:
       tags:
       - Notifications

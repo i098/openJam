@@ -11,24 +11,45 @@ import { api, type Me, queryClient } from '@/lib/api'
 import type { components } from '@/lib/api-types'
 import { cn } from '@/lib/cn'
 import { setTheme, type Theme, useTheme } from '@/lib/theme'
+import { NotificationsPage } from '@/routes/notifications'
 
 type ApiKeySummary = components['schemas']['ApiKeySummary']
 type IssuedApiKey = components['schemas']['IssuedApiKey']
 
 const PAGES = {
-  account: { label: 'Account', icon: 'user', blurb: 'Your profile on this workspace.' },
+  account: {
+    label: 'Account',
+    icon: 'user',
+    blurb: 'Your profile on this workspace.',
+    render: (me) => <AccountPage me={me} />,
+  },
+  notifications: {
+    label: 'Notifications',
+    icon: 'bell',
+    blurb: 'Choose which events reach your inbox and your webhooks.',
+    render: () => <NotificationsPage />,
+  },
   appearance: {
     label: 'Appearance',
     icon: 'sun',
     blurb: 'Choose how openJam looks on this device.',
+    render: () => <AppearancePage />,
   },
-  developer: { label: 'Developer', icon: 'code', blurb: 'API keys for the openJam /v1 API.' },
-} satisfies Record<string, { label: string; icon: IconName; blurb: string }>
+  developer: {
+    label: 'Developer',
+    icon: 'code',
+    blurb: 'API keys for the openJam /v1 API.',
+    render: () => <DeveloperPage />,
+  },
+} satisfies Record<
+  string,
+  { label: string; icon: IconName; blurb: string; render: (me: Me) => ReactNode }
+>
 
 export type SettingsPage = keyof typeof PAGES
 
 const GROUPS: { label: string; pages: SettingsPage[] }[] = [
-  { label: 'User', pages: ['account', 'appearance'] },
+  { label: 'User', pages: ['account', 'notifications', 'appearance'] },
   { label: 'Workspace', pages: ['developer'] },
 ]
 
@@ -150,11 +171,7 @@ export function SettingsModal({ page, me }: { page: SettingsPage; me: Me }) {
           <div className="px-4 py-6 md:px-14 md:py-14">
             <h2 className="text-2xl/8 font-medium tracking-tight">{current.label}</h2>
             <p className="mt-1 text-muted">{current.blurb}</p>
-            <div className="mt-8">
-              {page === 'account' && <AccountPage me={me} />}
-              {page === 'appearance' && <AppearancePage />}
-              {page === 'developer' && <DeveloperPage />}
-            </div>
+            <div className="mt-8">{current.render(me)}</div>
           </div>
         </div>
       </div>

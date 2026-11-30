@@ -661,6 +661,41 @@ async fn notification_rules_validate(pool: PgPool) {
     )
     .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Deleting the rule puts the category back on the default: no quiet hours, no batching.
+    let r = send(
+        &app,
+        request("DELETE", "/v1/notification-rules/error", Some(&key), None),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let r = send(
+        &app,
+        request("GET", "/v1/notification-rules", Some(&key), None),
+    )
+    .await;
+    let rules = r.json();
+    let error = rules["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|rule| rule["category"] == "error")
+        .unwrap()
+        .clone();
+    assert!(error["quietHours"].is_null(), "{error}");
+    assert_eq!(error["batchingEnabled"], false);
+
+    let r = send(
+        &app,
+        request(
+            "DELETE",
+            "/v1/notification-rules/nonsense",
+            Some(&key),
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

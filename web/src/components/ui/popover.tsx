@@ -5,10 +5,13 @@ import { cn } from '@/lib/cn'
 /** A button that opens a small panel. Escape or a click outside closes it. */
 export function Popover({
   label,
+  title,
   className,
   children,
 }: {
   label: ReactNode
+  /** Set for an icon-only trigger: it names the button and drops the chevron. */
+  title?: string
   className?: string
   children: (close: () => void) => ReactNode
 }) {
@@ -37,11 +40,16 @@ export function Popover({
         type="button"
         aria-haspopup="true"
         aria-expanded={open}
-        className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-sm font-medium hover:bg-primary-soft"
+        aria-label={title}
+        title={title}
+        className={cn(
+          'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md text-sm font-medium hover:bg-primary-soft',
+          title ? 'relative w-7 justify-center' : 'border border-border bg-card px-2.5',
+        )}
         onClick={() => setOpen(!open)}
       >
         {label}
-        <Icon name="chevron" className={cn('size-3.5', open && 'rotate-180')} />
+        {!title && <Icon name="chevron" className={cn('size-3.5', open && 'rotate-180')} />}
       </button>
       {open && (
         <div

@@ -240,6 +240,33 @@ pub async fn update_notification_rule(
     Ok(Json(row.into()))
 }
 
+/// Drop the stored rule for one category. The category goes back to the default rule.
+#[utoipa::path(
+    delete, path = "/v1/notification-rules/{category}", tag = "Notifications", operation_id = "delete_notification_rule",
+    summary = "Reset a notification rule", security(("bearerAuth" = [])),
+    params(("category" = String, Path, description = "`action_required`, `error`, `status_update`, `insight` or `completion`")),
+    responses(
+        (status = 200, body = NotificationRule, description = "The default rule now in force"),
+        (status = 401, body = ApiErrorBody),
+        (status = 404, body = ApiErrorBody)
+    )
+)]
+pub async fn delete_notification_rule(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(category): Path<String>,
+) -> Result<Json<NotificationRule>> {
+    if !CATEGORIES.contains(&category.as_str()) {
+        return Err(ApiError(Error::NotFound("notification category")));
+    }
+    sqlx::query("DELETE FROM notification_rules WHERE workspace_id = $1 AND category = $2")
+        .bind(principal.workspace_id())
+        .bind(&category)
+        .execute(&state.pool)
+        .await?;
+    Ok(Json(NotificationRule::default_for(&category)))
+}
+
 // ---- inbox ----------------------------------------------------------------------------------
 
 #[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]

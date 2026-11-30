@@ -336,6 +336,7 @@ type Body = {
   topic?: string | null
   paused?: boolean
   prompts?: Array<{ text: string }>
+  ids?: string[]
 }
 type Ctx = { url: URL; body: Body }
 
@@ -373,8 +374,100 @@ function createProject({ body }: Ctx) {
   return json(created, 201)
 }
 
-const startRun = () =>
-  json(
+// ---- notifications: the inbox, rules and the event stream ----
+type MockNotification = {
+  id: string
+  kind: string
+  category: string
+  body: Record<string, unknown>
+  readAt: string | null
+  createdAt: string
+}
+const notifications: MockNotification[] = empty
+  ? []
+  : [
+      ['actions.created', 'insight', 2 * 3_600_000, null],
+      ['delivery.succeeded', 'completion', day, now - day],
+      ['visibility.changed', 'insight', 2 * day, now - day],
+    ].map(([kind, category, age, read]) => ({
+      id: crypto.randomUUID(),
+      kind: String(kind),
+      category: String(category),
+      body: {},
+      readAt: read ? new Date(Number(read)).toISOString() : null,
+      createdAt: new Date(now - Number(age)).toISOString(),
+    }))
+const CATEGORIES = ['action_required', 'error', 'status_update', 'insight', 'completion']
+type MockRule = {
+  category: string
+  channels: string[]
+  isActive: boolean
+  batchingEnabled: boolean
+  batchWindowMinutes: number
+  quietHours: { start: string; end: string; timezone: string } | null
+}
+const defaultRule = (category: string): MockRule => ({
+  category,
+  channels: ['chat', 'webhook'],
+  isActive: true,
+  batchingEnabled: false,
+  batchWindowMinutes: 60,
+  quietHours: null,
+})
+const rules: Record<string, MockRule> = {}
+const streams = new Set<ReadableStreamDefaultController<string>>()
+let eventId = 0
+
+/** Put an event on the stream and in the inbox, as fan-out does. */
+function emit(kind: string, category: string, data: Record<string, unknown>) {
+  eventId += 1
+  const createdAt = new Date().toISOString()
+  const body = { id: eventId, type: kind, category, createdAt, data }
+  if ((rules[category] ?? defaultRule(category)).channels.includes('chat'))
+    notifications.unshift({
+      id: crypto.randomUUID(),
+      kind,
+      category,
+      body,
+      readAt: null,
+      createdAt,
+    })
+  for (const s of streams)
+    s.enqueue(`id: ${eventId}\nevent: ${kind}\ndata: ${JSON.stringify(body)}\n\n`)
+}
+
+function eventStream() {
+  let self: ReadableStreamDefaultController<string>
+  const stream = new ReadableStream<string>({
+    start(controller) {
+      self = controller
+      streams.add(controller)
+      controller.enqueue(': open\n\n')
+    },
+    cancel() {
+      streams.delete(self)
+    },
+  })
+  return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+}
+
+function ruleRoute(path: string, method: string, body: Record<string, unknown>) {
+  const match = path.match(/^\/v1\/notification-rules\/([^/]+)$/)
+  if (!match) return null
+  const category = match[1]
+  if (!CATEGORIES.includes(category)) return fail(404, 'not_found', 'notification category')
+  if (method === 'DELETE') {
+    delete rules[category]
+    return json(defaultRule(category))
+  }
+  rules[category] = { ...(rules[category] ?? defaultRule(category)), ...body, category }
+  return json(rules[category])
+}
+
+const startRun = () => {
+  // A mock scan "finishes" a few seconds later, so the inbox shows a live event.
+  setTimeout(() => emit('scan.complete', 'completion', { promptCount: prompts.length }), 3000)
+  return json(
     {
       runId: crypto.randomUUID(),
       projectId: projects[0]?.id ?? '',
@@ -384,6 +477,7 @@ const startRun = () =>
     },
     202,
   )
+}
 
 function listPrompts() {
   const paused = prompts.filter((p) => p.status === 'paused').length
@@ -733,6 +827,22 @@ function researchState() {
 const routes: Record<string, (ctx: Ctx) => Response> = {
   'GET /auth/me': () => json(me()),
   'GET /v1/me': () => json(me()),
+  'GET /v1/notifications': ({ url }) => {
+    const unread = url.searchParams.get('unread') === 'true'
+    return json({
+      notifications: notifications.filter((n) => !unread || !n.readAt).slice(0, 30),
+      unreadCount: notifications.filter((n) => !n.readAt).length,
+    })
+  },
+  'POST /v1/notifications/read': ({ body }) => {
+    const { ids } = body
+    const at = new Date().toISOString()
+    for (const n of notifications) if (!n.readAt && (!ids || ids.includes(n.id))) n.readAt = at
+    return new Response(null, { status: 204 })
+  },
+  'GET /v1/notification-rules': () =>
+    json({ rules: CATEGORIES.map((c) => rules[c] ?? defaultRule(c)) }),
+  'GET /v1/events/stream': eventStream,
   'PATCH /v1/me': ({ body }) => {
     userName = body.name?.trim() || null
     return json(me())
@@ -991,7 +1101,8 @@ function handle(request: Request, body: Body): Response {
   if (route) return route(ctx)
   const content =
     contentRoute(url.pathname, method, body as Record<string, unknown>) ??
-    destinationRoute(url.pathname, method, body as Record<string, unknown>)
+    destinationRoute(url.pathname, method, body as Record<string, unknown>) ??
+    ruleRoute(url.pathname, method, body as Record<string, unknown>)
   if (content) return content
   const key = url.pathname.match(/^\/v1\/api-keys\/([^/]+)$/)
   if (key && method === 'DELETE') {
