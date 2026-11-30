@@ -222,8 +222,27 @@ impl Router {
         system: &str,
         user: &str,
     ) -> Result<Routed<Completion>, EngineError> {
+        self.complete_on(
+            workspace_id,
+            &[Provider::Openai, Provider::Claude],
+            tier,
+            system,
+            user,
+        )
+        .await
+    }
+
+    /// `complete` through the first of `providers` the workspace has turned on.
+    pub async fn complete_on(
+        &self,
+        workspace_id: Uuid,
+        providers: &[Provider],
+        tier: ModelTier,
+        system: &str,
+        user: &str,
+    ) -> Result<Routed<Completion>, EngineError> {
         let mut last = EngineError::NeedsKey;
-        for provider in [Provider::Openai, Provider::Claude] {
+        for &provider in providers {
             let Some(backend) =
                 Backend::for_workspace(self.pool.db(), workspace_id, provider).await?
             else {

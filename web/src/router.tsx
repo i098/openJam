@@ -3,6 +3,7 @@ import { createRootRoute, createRouter, Outlet } from '@tanstack/react-router'
 import { queryClient } from '@/lib/api'
 import { actionRoute } from '@/routes/action'
 import { analyticsRoute } from '@/routes/analytics/index'
+import { chatRoute, pulseRoute } from '@/routes/chat'
 import { contentRoute, deliveryRoute } from '@/routes/content'
 import { loginRoute } from '@/routes/login'
 import { planRoute } from '@/routes/plan'
@@ -22,6 +23,8 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   shellRoute.addChildren([
+    pulseRoute,
+    chatRoute,
     analyticsRoute,
     planRoute,
     actionRoute,

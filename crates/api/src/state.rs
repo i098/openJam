@@ -1,3 +1,4 @@
+use crate::chat::ChatModel;
 use openjam_core::config::Config;
 use openjam_publish::github::App;
 use sqlx::PgPool;
@@ -9,4 +10,6 @@ pub struct AppState {
     pub config: Arc<Config>,
     /// The GitHub App of this install. `None`: publishing to GitHub is off.
     pub github: Option<Arc<App>>,
+    /// The chat's model. `None`: the engine secrets did not open, so chat is off.
+    pub chat: Option<Arc<dyn ChatModel>>,
 }

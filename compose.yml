@@ -35,6 +35,9 @@ services:
       OPENJAM_GITHUB_API_URL: ${OPENJAM_GITHUB_API_URL:-}
       OPENJAM_GITHUB_REPOS: ${OPENJAM_GITHUB_REPOS:-}
       RUST_LOG: ${RUST_LOG:-info}
+    # The chat reads engine keys with the same master key as the worker.
+    volumes:
+      - secrets:/var/lib/openjam
     depends_on:
       db:
         condition: service_healthy

@@ -350,6 +350,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         app: router(AppState {
             pool: pool.clone(),
             github: None,
+            chat: None,
             config: Arc::new(Config {
                 database_url: String::new(),
                 bind: String::new(),

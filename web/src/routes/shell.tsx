@@ -18,6 +18,7 @@ import { api, errorText, type Me, type ProjectSummary, queryClient, session } fr
 import { cn } from '@/lib/cn'
 import { setTheme, type Theme, useTheme } from '@/lib/theme'
 import { rootRoute } from '@/router'
+import { ThreadList } from '@/routes/chat'
 import { Inbox } from '@/routes/notifications'
 import { SettingsModal, validateSettingsSearch } from '@/routes/settings'
 
@@ -36,7 +37,7 @@ export const indexRoute = createRoute({
   beforeLoad: async () => {
     const me = await requireSession()
     throw me.project
-      ? redirect({ to: '/p/$projectId', params: { projectId: me.project.id } })
+      ? redirect({ to: '/p/$projectId/pulse', params: { projectId: me.project.id } })
       : redirect({ to: '/start' })
   },
 })
@@ -95,15 +96,19 @@ function Shell() {
     ...(projectName ? [projectName] : []),
     pathname === '/start'
       ? 'Set up a project'
-      : pathname.includes('/prompts/')
-        ? 'Prompt'
-        : pathname.includes('/content/')
-          ? 'Editor'
-          : pathname.endsWith('/delivery')
-            ? 'Delivery'
-            : pathname.endsWith('/plan')
-              ? 'Content plan'
-              : 'Analytics',
+      : pathname.endsWith('/pulse')
+        ? 'Pulse'
+        : pathname.endsWith('/chat')
+          ? 'Chat'
+          : pathname.includes('/prompts/')
+            ? 'Prompt'
+            : pathname.includes('/content/')
+              ? 'Editor'
+              : pathname.endsWith('/delivery')
+                ? 'Delivery'
+                : pathname.endsWith('/plan')
+                  ? 'Content plan'
+                  : 'Analytics',
   ]
   // Labels hide on a collapsed desktop sidebar. On a phone the drawer is always full width.
   const label = collapsed ? 'md:hidden' : ''
@@ -158,6 +163,15 @@ function Shell() {
           {projectId ? (
             <>
               <Link
+                to="/p/$projectId/pulse"
+                params={{ projectId }}
+                className={navLink}
+                title="Pulse"
+              >
+                <Icon name="pulse" />
+                <span className={label}>Pulse</span>
+              </Link>
+              <Link
                 to="/p/$projectId"
                 params={{ projectId }}
                 activeOptions={{ exact: true }}
@@ -193,6 +207,7 @@ function Shell() {
             </Link>
           )}
         </nav>
+        {projectId && <ThreadList projectId={projectId} labelClass={label} />}
         <div className="mt-auto border-t border-border p-2">
           <UserMenu
             name={me.user.name || me.user.email}

@@ -9,7 +9,7 @@ use axum::{
     Router,
     body::{Body, Bytes, to_bytes},
     extract::State,
-    http::{HeaderMap, HeaderValue, Method, Request, StatusCode, header},
+    http::{HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode, header},
     response::{IntoResponse, Response},
     routing::post,
 };
@@ -51,10 +51,16 @@ pub struct Tool {
 
 type BaseUrl = Arc<dyn Fn(&HeaderMap) -> String + Send + Sync>;
 
+/// The tools of the contract and the `/v1` router that runs them. The chat uses it too.
 #[derive(Clone)]
-struct Mcp {
+pub struct Toolbox {
     v1: Router,
     tools: Arc<Vec<Tool>>,
+}
+
+#[derive(Clone)]
+struct Mcp {
+    toolbox: Toolbox,
     base: BaseUrl,
 }
 
@@ -66,11 +72,40 @@ pub fn router(
     base: impl Fn(&HeaderMap) -> String + Send + Sync + 'static,
 ) -> Router {
     let mcp = Mcp {
-        v1,
-        tools: Arc::new(tools_from_openapi(openapi)),
+        toolbox: Toolbox::new(v1, openapi),
         base: Arc::new(base),
     };
     Router::new().route("/mcp", post(handle)).with_state(mcp)
+}
+
+impl Toolbox {
+    /// `v1` has its state applied. `openapi` is the contract as JSON.
+    pub fn new(v1: Router, openapi: &Value) -> Self {
+        Self {
+            v1,
+            tools: Arc::new(tools_from_openapi(openapi)),
+        }
+    }
+
+    pub fn tools(&self) -> &[Tool] {
+        &self.tools
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Tool> {
+        self.tools.iter().find(|t| t.name == name)
+    }
+}
+
+impl Tool {
+    /// The MCP `tools/list` entry: name, description, input schema and hints.
+    pub fn listing(&self) -> &Value {
+        &self.listing
+    }
+
+    /// A GET: it changes nothing.
+    pub fn read_only(&self) -> bool {
+        self.method == Method::GET
+    }
 }
 
 /// Names of the tools the contract yields. For tests and startup logs.
@@ -302,55 +337,58 @@ impl Tool {
     }
 }
 
-enum CallOutcome {
+pub enum CallOutcome {
     Result { text: String, is_error: bool },
     Unauthorized,
 }
 
-async fn call(
-    mcp: &Mcp,
-    tool: &Tool,
-    args: &Map<String, Value>,
-    auth: &HeaderValue,
-) -> CallOutcome {
-    let failed = |text: String| CallOutcome::Result {
-        text,
-        is_error: true,
-    };
-    let uri = match tool.uri(args) {
-        Ok(uri) => uri,
-        Err(e) => return failed(e),
-    };
-    let body = match args.get("body").filter(|b| !b.is_null()) {
-        Some(b) if tool.has_body => Body::from(b.to_string()),
-        None if tool.body_required => return failed("missing argument `body`".into()),
-        _ => Body::empty(),
-    };
-    let request = Request::builder()
-        .method(tool.method.clone())
-        .uri(uri)
-        .header(header::AUTHORIZATION, auth)
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(body);
-    let Ok(request) = request else {
-        return failed("the arguments do not make a valid request".into());
-    };
-    let Ok(response) = mcp.v1.clone().oneshot(request).await;
-    let status = response.status();
-    if status == StatusCode::UNAUTHORIZED {
-        return CallOutcome::Unauthorized;
-    }
-    let bytes = to_bytes(response.into_body(), MAX_RESULT_BYTES)
-        .await
-        .unwrap_or_default();
-    let text = if bytes.is_empty() {
-        format!("HTTP {}", status.as_u16())
-    } else {
-        String::from_utf8_lossy(&bytes).into_owned()
-    };
-    CallOutcome::Result {
-        text,
-        is_error: !status.is_success(),
+impl Toolbox {
+    /// Run a tool as the caller: `credential` is the caller's `Authorization` or `Cookie` header.
+    pub async fn call(
+        &self,
+        tool: &Tool,
+        args: &Map<String, Value>,
+        credential: (HeaderName, HeaderValue),
+    ) -> CallOutcome {
+        let failed = |text: String| CallOutcome::Result {
+            text,
+            is_error: true,
+        };
+        let uri = match tool.uri(args) {
+            Ok(uri) => uri,
+            Err(e) => return failed(e),
+        };
+        let body = match args.get("body").filter(|b| !b.is_null()) {
+            Some(b) if tool.has_body => Body::from(b.to_string()),
+            None if tool.body_required => return failed("missing argument `body`".into()),
+            _ => Body::empty(),
+        };
+        let request = Request::builder()
+            .method(tool.method.clone())
+            .uri(uri)
+            .header(credential.0, credential.1)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(body);
+        let Ok(request) = request else {
+            return failed("the arguments do not make a valid request".into());
+        };
+        let Ok(response) = self.v1.clone().oneshot(request).await;
+        let status = response.status();
+        if status == StatusCode::UNAUTHORIZED {
+            return CallOutcome::Unauthorized;
+        }
+        let bytes = to_bytes(response.into_body(), MAX_RESULT_BYTES)
+            .await
+            .unwrap_or_default();
+        let text = if bytes.is_empty() {
+            format!("HTTP {}", status.as_u16())
+        } else {
+            String::from_utf8_lossy(&bytes).into_owned()
+        };
+        CallOutcome::Result {
+            text,
+            is_error: !status.is_success(),
+        }
     }
 }
 
@@ -395,7 +433,7 @@ async fn token_is_valid(mcp: &Mcp, auth: &HeaderValue) -> bool {
         .header(header::AUTHORIZATION, auth)
         .body(Body::empty());
     let Ok(request) = request else { return false };
-    let Ok(response) = mcp.v1.clone().oneshot(request).await;
+    let Ok(response) = mcp.toolbox.v1.clone().oneshot(request).await;
     response.status().is_success()
 }
 
@@ -446,12 +484,12 @@ async fn handle(State(mcp): State<Mcp>, headers: HeaderMap, body: Bytes) -> Resp
                 "instructions": "Tools map one to one to the openJam /v1 API. Pass path and query parameters as named arguments and the JSON request body as `body`.",
             }))
         }
-        "tools/list" => {
-            reply(json!({ "tools": mcp.tools.iter().map(|t| &t.listing).collect::<Vec<_>>() }))
-        }
+        "tools/list" => reply(
+            json!({ "tools": mcp.toolbox.tools.iter().map(|t| &t.listing).collect::<Vec<_>>() }),
+        ),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            let Some(tool) = mcp.tools.iter().find(|t| t.name == name) else {
+            let Some(tool) = mcp.toolbox.get(name) else {
                 return json_response(
                     StatusCode::OK,
                     &rpc_error(id, -32602, &format!("unknown tool `{name}`")),
@@ -467,7 +505,11 @@ async fn handle(State(mcp): State<Mcp>, headers: HeaderMap, body: Bytes) -> Resp
                     );
                 }
             };
-            match call(&mcp, tool, &args, &auth).await {
+            match mcp
+                .toolbox
+                .call(tool, &args, (header::AUTHORIZATION, auth.clone()))
+                .await
+            {
                 CallOutcome::Unauthorized => challenge(&mcp, &headers),
                 CallOutcome::Result { text, is_error } => reply(json!({
                     "content": [{ "type": "text", "text": text }],
