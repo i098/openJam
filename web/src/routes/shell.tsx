@@ -94,7 +94,7 @@ function Shell() {
         ? 'Prompts'
         : pathname.includes('/prompts/')
           ? 'Prompt'
-          : 'Dashboard',
+          : 'Analytics',
   ]
   // Labels hide on a collapsed desktop sidebar. On a phone the drawer is always full width.
   const label = collapsed ? 'md:hidden' : ''
@@ -150,10 +150,10 @@ function Shell() {
                 params={{ projectId }}
                 activeOptions={{ exact: true }}
                 className={navLink}
-                title="Dashboard"
+                title="Analytics"
               >
                 <Icon name="dashboard" />
-                <span className={label}>Dashboard</span>
+                <span className={label}>Analytics</span>
               </Link>
               <Link
                 to="/p/$projectId/prompts"

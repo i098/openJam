@@ -610,6 +610,18 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: platform
+        in: query
+        description: One engine, for example `openai`. The platform breakdown still lists every engine.
+        required: false
+        schema:
+          type: string
+      - name: topic
+        in: query
+        description: One topic. The topic rankings still list every topic.
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: ''
@@ -2138,6 +2150,18 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: platform
+        in: query
+        description: One engine, for example `openai`. The platform breakdown still lists every engine.
+        required: false
+        schema:
+          type: string
+      - name: topic
+        in: query
+        description: One topic. The topic rankings still list every topic.
+        required: false
+        schema:
+          type: string
       responses:
         '200':
           description: ''

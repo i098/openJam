@@ -3331,6 +3331,10 @@ export interface operations {
                 rangeDays?: number;
                 /** @description The project to measure. The default is the newest project. */
                 projectId?: string;
+                /** @description One engine, for example `openai`. The platform breakdown still lists every engine. */
+                platform?: string;
+                /** @description One topic. The topic rankings still list every topic. */
+                topic?: string;
             };
             header?: never;
             path?: never;
@@ -4949,6 +4953,10 @@ export interface operations {
                 rangeDays?: number;
                 /** @description The project to measure. The default is the newest project. */
                 projectId?: string;
+                /** @description One engine, for example `openai`. The platform breakdown still lists every engine. */
+                platform?: string;
+                /** @description One topic. The topic rankings still list every topic. */
+                topic?: string;
             };
             header?: never;
             path?: never;

@@ -17,6 +17,8 @@ const icons = {
   close: 'M6 6l12 12M18 6 6 18',
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21a8 8 0 0 1 16 0',
   code: 'm8 7-5 5 5 5M16 7l5 5-5 5',
+  refresh: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
+  download: 'M12 4v11M7 11l5 5 5-5M4 20h16',
   copy: 'M9 9h11v11H9zM5 15V5h10',
 } as const
 
