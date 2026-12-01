@@ -65,19 +65,33 @@ pub async fn create_site_draft(
     principal: Principal,
     Json(body): Json<CreateSiteDraft>,
 ) -> Result<(StatusCode, Json<SiteDraft>)> {
-    let locale = body.locale.trim();
+    let project = find_project(&state, &principal, body.project_id).await?;
+    start(
+        &state,
+        &principal,
+        project.id,
+        &body.locale,
+        body.audience.as_deref(),
+    )
+    .await
+}
+
+/// Check the input and the model account, then queue a draft of `project_id`.
+pub(crate) async fn start(
+    state: &AppState,
+    principal: &Principal,
+    project_id: Uuid,
+    locale: &str,
+    audience: Option<&str>,
+) -> Result<(StatusCode, Json<SiteDraft>)> {
+    let locale = locale.trim();
     if !valid_locale(locale) {
         return Err(ApiError::bad("locale must look like en or en-US"));
     }
-    let audience = body
-        .audience
-        .as_deref()
-        .map(str::trim)
-        .filter(|a| !a.is_empty());
+    let audience = audience.map(str::trim).filter(|a| !a.is_empty());
     if audience.is_some_and(|a| a.chars().count() > 2000) {
         return Err(ApiError::bad("audience is longer than 2000 characters"));
     }
-    let project = find_project(&state, &principal, body.project_id).await?;
     let has_model: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM engine_backends b JOIN engine_accounts a ON a.backend_id = b.id
          WHERE b.workspace_id = $1 AND b.enabled AND a.enabled AND b.provider IN ('openai', 'claude'))",
@@ -91,7 +105,7 @@ pub async fn create_site_draft(
                 .into(),
         )));
     }
-    let id = site_draft::request(&state.pool, project.id, locale, audience).await?;
+    let id = site_draft::request(&state.pool, project_id, locale, audience).await?;
     Ok((
         StatusCode::ACCEPTED,
         Json(SiteDraft {

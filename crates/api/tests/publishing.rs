@@ -696,3 +696,97 @@ async fn auto_publish_sends_each_draft_once(pool: PgPool) {
     // The same period does not send again.
     assert_eq!(delivery::auto_publish_tick(&pool, now).await.unwrap(), 0);
 }
+
+async fn site_change(pool: &PgPool, project: Uuid) -> Uuid {
+    sqlx::query_scalar(
+        "INSERT INTO site_changes (project_id, kind, title, path, content, diff)
+         VALUES ($1, 'llms_txt', 'Add llms.txt', 'public/llms.txt', '# Acme', '+# Acme')
+         RETURNING id",
+    )
+    .bind(project)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn site_change_get_and_discard(pool: PgPool) {
+    let (client, project) = setup(pool.clone(), None).await;
+    let id = site_change(&pool, project).await;
+
+    let (status, body, _) = client
+        .call("GET", &format!("/v1/site-changes/{id}"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["path"], "public/llms.txt");
+    assert_eq!(body["status"], "ready");
+
+    let (status, _, _) = client
+        .call("DELETE", &format!("/v1/site-changes/{id}"), None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body, _) = client
+        .call("GET", &format!("/v1/site-changes/{id}"), None)
+        .await;
+    assert_eq!(body["status"], "discarded");
+    let (status, _, _) = client
+        .call(
+            "POST",
+            &format!("/v1/site-changes/{id}/pull-requests"),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "a discarded change opens no PR"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn site_change_pull_request(pool: PgPool) {
+    let hub = Shared::default();
+    let url = fake_github(hub.clone()).await;
+    let github = Arc::new(App::new(
+        "1".into(),
+        EncodingKey::from_secret(b"test"),
+        Algorithm::HS256,
+        &url,
+    ));
+    let (client, project) = setup(pool.clone(), Some(github)).await;
+    let id = site_change(&pool, project).await;
+    let (_, dest, _) = client
+        .call(
+            "POST",
+            "/v1/destinations",
+            Some(json!({"platform": "github"})),
+        )
+        .await;
+    let dest = dest["destinationId"].as_str().unwrap().to_owned();
+    let (status, body, _) = client
+        .call(
+            "PUT",
+            &format!("/v1/destinations/{dest}/github"),
+            Some(json!({
+                "owner": "acme", "name": "site", "baseBranch": "main",
+                "contentRoot": "content/blog", "publicRoutePattern": "/blog/{slug}",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (status, body, _) = client
+        .call(
+            "POST",
+            &format!("/v1/site-changes/{id}/pull-requests"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["status"], "in_review");
+    assert_eq!(body["prUrl"], "https://github.com/acme/site/pull/3");
+    assert_eq!(
+        hub.lock().unwrap().files,
+        vec![("public/llms.txt".to_owned(), "# Acme".to_owned())]
+    );
+}

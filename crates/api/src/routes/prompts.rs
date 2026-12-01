@@ -484,3 +484,316 @@ pub async fn pause_prompt(
     .await?;
     Ok(Json(load(&state, project_id, prompt_id).await?))
 }
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplacedPrompts {
+    pub added: i64,
+    pub existing: i64,
+    /// Tracked prompts not in the new list. They move to the `archived` list with their answers.
+    pub archived: i64,
+}
+
+/// Replace the tracked prompts with the list given. Prompts that are not in it are archived.
+#[utoipa::path(
+    put, path = "/v1/prompts", tag = "Prompts", operation_id = "edit_prompts_bulk",
+    summary = "Replace all prompts", security(("bearerAuth" = [])),
+    params(("projectId" = Option<Uuid>, Query, description = "The project; newest when omitted")),
+    request_body = BulkPrompts,
+    responses(
+        (status = 200, body = ReplacedPrompts),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody)
+    )
+)]
+pub async fn edit_prompts_bulk(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Query(query): axum::extract::Query<SingleProject>,
+    Json(body): Json<BulkPrompts>,
+) -> Result<Json<ReplacedPrompts>> {
+    let scope = scope(&state, &principal, query.project_id).await?;
+    if body.prompts.len() > 500 {
+        return Err(ApiError::bad("at most 500 prompts in one call"));
+    }
+    for prompt in &body.prompts {
+        clean_text(&prompt.text)?;
+    }
+    let mut keep = Vec::with_capacity(body.prompts.len());
+    let (mut added, mut existing) = (0, 0);
+    for prompt in &body.prompts {
+        let (id, was_existing) = insert(&state, scope.project_id, prompt).await?;
+        keep.push(id);
+        if was_existing {
+            existing += 1;
+        } else {
+            added += 1;
+        }
+    }
+    let archived = sqlx::query(
+        "UPDATE prompts SET list = 'archived', updated_at = now()
+         WHERE project_id = $1 AND list = 'tracked' AND NOT (id = ANY($2))",
+    )
+    .bind(scope.project_id)
+    .bind(&keep)
+    .execute(&state.pool)
+    .await?
+    .rows_affected();
+    Ok(Json(ReplacedPrompts {
+        added,
+        existing,
+        archived: i64::try_from(archived).unwrap_or(i64::MAX),
+    }))
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptTopic {
+    pub name: String,
+    pub prompt_count: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PromptTopics {
+    pub topics: Vec<PromptTopic>,
+}
+
+#[utoipa::path(
+    get, path = "/v1/prompts/topics", tag = "Prompts", operation_id = "list_prompt_topics",
+    summary = "List the topics of the tracked prompts", security(("bearerAuth" = [])),
+    params(SingleProject),
+    responses((status = 200, body = PromptTopics), (status = 401, body = ApiErrorBody))
+)]
+pub async fn list_prompt_topics(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Query(query): axum::extract::Query<SingleProject>,
+) -> Result<Json<PromptTopics>> {
+    let scope = scope(&state, &principal, query.project_id).await?;
+    let topics = sqlx::query_as(
+        "SELECT topic AS name, count(*) AS prompt_count FROM prompts
+         WHERE project_id = $1 AND list = 'tracked' AND topic IS NOT NULL
+         GROUP BY topic ORDER BY topic",
+    )
+    .bind(scope.project_id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(PromptTopics { topics }))
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ArchivedPrompts {
+    pub archived: i64,
+}
+
+/// Remove a topic: its tracked prompts move to the `archived` list with their answers.
+#[utoipa::path(
+    delete, path = "/v1/prompts/topics/{topic}", tag = "Prompts", operation_id = "remove_prompt_topic",
+    summary = "Remove a topic and archive its prompts", security(("bearerAuth" = [])),
+    params(
+        ("topic" = String, Path, description = "The topic name"),
+        ("projectId" = Option<Uuid>, Query, description = "The project; newest when omitted")
+    ),
+    responses(
+        (status = 200, body = ArchivedPrompts),
+        (status = 401, body = ApiErrorBody),
+        (status = 404, body = ApiErrorBody)
+    )
+)]
+pub async fn remove_prompt_topic(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(topic): Path<String>,
+    axum::extract::Query(query): axum::extract::Query<SingleProject>,
+) -> Result<Json<ArchivedPrompts>> {
+    let scope = scope(&state, &principal, query.project_id).await?;
+    let archived = sqlx::query(
+        "UPDATE prompts SET list = 'archived', updated_at = now()
+         WHERE project_id = $1 AND list = 'tracked' AND topic = $2",
+    )
+    .bind(scope.project_id)
+    .bind(&topic)
+    .execute(&state.pool)
+    .await?
+    .rows_affected();
+    if archived == 0 {
+        return Err(crate::error::Error::NotFound("topic").into());
+    }
+    Ok(Json(ArchivedPrompts {
+        archived: i64::try_from(archived).unwrap_or(i64::MAX),
+    }))
+}
+
+/// Draft prompt suggestions from the website. Same draft as a brand recalibration; read the
+/// prompts with `GET /v1/prompts/suggestions` when it is `done`.
+#[utoipa::path(
+    post, path = "/v1/prompts/suggestions", tag = "Prompts", operation_id = "suggest_prompts",
+    summary = "Generate prompt suggestions", security(("bearerAuth" = [])),
+    request_body = super::brand::Recalibration,
+    responses(
+        (status = 202, body = crate::site_drafts::SiteDraft),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody),
+        (status = 422, body = ApiErrorBody, description = "No model account is set")
+    )
+)]
+pub async fn suggest_prompts(
+    state: State<AppState>,
+    principal: Principal,
+    body: Option<Json<super::brand::Recalibration>>,
+) -> Result<(StatusCode, Json<crate::site_drafts::SiteDraft>)> {
+    super::brand::recalibrate_brand(state, principal, body).await
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptSuggestion {
+    pub text: String,
+    pub topic: String,
+    pub intent: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptSuggestions {
+    /// The newest draft that is not dismissed. `None`: nothing was suggested.
+    pub draft_id: Option<Uuid>,
+    /// `none`, `queued`, `running`, `done` or `failed`.
+    pub status: String,
+    pub error: Option<String>,
+    /// The drafted prompts that are not tracked yet.
+    pub suggestions: Vec<PromptSuggestion>,
+}
+
+#[utoipa::path(
+    get, path = "/v1/prompts/suggestions", tag = "Prompts", operation_id = "get_prompt_suggestion",
+    summary = "List prompt suggestions", security(("bearerAuth" = [])),
+    params(SingleProject),
+    responses((status = 200, body = PromptSuggestions), (status = 401, body = ApiErrorBody))
+)]
+pub async fn get_prompt_suggestion(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Query(query): axum::extract::Query<SingleProject>,
+) -> Result<Json<PromptSuggestions>> {
+    let scope = scope(&state, &principal, query.project_id).await?;
+    type Row = (Uuid, String, Option<String>, Option<serde_json::Value>);
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT id, status, error, draft FROM site_drafts
+         WHERE project_id = $1 AND dismissed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+    )
+    .bind(scope.project_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((id, status, error, draft)) = row else {
+        return Ok(Json(PromptSuggestions {
+            draft_id: None,
+            status: "none".into(),
+            error: None,
+            suggestions: Vec::new(),
+        }));
+    };
+    let tracked: Vec<String> = sqlx::query_scalar(
+        "SELECT lower(text) FROM prompts WHERE project_id = $1 AND list = 'tracked'",
+    )
+    .bind(scope.project_id)
+    .fetch_all(&state.pool)
+    .await?;
+    let draft: openjam_core::site_draft::Draft = draft
+        .and_then(|d| serde_json::from_value(d).ok())
+        .unwrap_or_default();
+    let suggestions = draft
+        .topics
+        .into_iter()
+        .flat_map(|t| {
+            t.prompts.into_iter().map(move |p| PromptSuggestion {
+                text: p.text,
+                topic: t.name.clone(),
+                intent: p.intent,
+            })
+        })
+        .filter(|s| !tracked.contains(&s.text.to_lowercase()))
+        .collect();
+    Ok(Json(PromptSuggestions {
+        draft_id: Some(id),
+        status,
+        error,
+        suggestions,
+    }))
+}
+
+/// Dismiss the current suggestions. The next `POST /v1/prompts/suggestions` makes new ones.
+#[utoipa::path(
+    delete, path = "/v1/prompts/suggestions", tag = "Prompts", operation_id = "cancel_prompt_suggestion",
+    summary = "Dismiss prompt suggestions", security(("bearerAuth" = [])),
+    params(SingleProject),
+    responses((status = 204), (status = 401, body = ApiErrorBody))
+)]
+pub async fn cancel_prompt_suggestion(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Query(query): axum::extract::Query<SingleProject>,
+) -> Result<StatusCode> {
+    let scope = scope(&state, &principal, query.project_id).await?;
+    sqlx::query(
+        "UPDATE site_drafts SET dismissed_at = now() WHERE project_id = $1 AND dismissed_at IS NULL",
+    )
+    .bind(scope.project_id)
+    .execute(&state.pool)
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Replace one prompt with a new text. The old prompt is archived with its answers; the new one
+/// keeps its topic, persona and intent unless the body sets them.
+#[utoipa::path(
+    post, path = "/v1/prompts/{promptId}/replacements", tag = "Prompts", operation_id = "replace_prompt",
+    summary = "Replace a prompt", security(("bearerAuth" = [])),
+    params(("promptId" = Uuid, Path, description = "The prompt to replace")),
+    request_body = AddPrompt,
+    responses(
+        (status = 201, body = Prompt),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody),
+        (status = 404, body = ApiErrorBody)
+    )
+)]
+pub async fn replace_prompt(
+    State(state): State<AppState>,
+    principal: Principal,
+    Path(prompt_id): Path<Uuid>,
+    Json(body): Json<AddPrompt>,
+) -> Result<(StatusCode, Json<Prompt>)> {
+    let old: Prompt = sqlx::query_as(
+        "SELECT id, text, topic, persona, intent, list, status, branded, scored, updated_at
+         FROM prompts WHERE id = $1 AND list = 'tracked' AND project_id IN
+         (SELECT id FROM projects WHERE workspace_id = $2 AND archived_at IS NULL)",
+    )
+    .bind(prompt_id)
+    .bind(principal.workspace_id())
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(crate::error::Error::NotFound("prompt"))?;
+    let project_id: Uuid = sqlx::query_scalar("SELECT project_id FROM prompts WHERE id = $1")
+        .bind(prompt_id)
+        .fetch_one(&state.pool)
+        .await?;
+    let new = AddPrompt {
+        text: body.text,
+        topic: body.topic.or(old.topic),
+        persona: body.persona.or(old.persona),
+        intent: body.intent.or(old.intent),
+        branded: body.branded,
+    };
+    let (new_id, _) = insert(&state, project_id, &new).await?;
+    if new_id != prompt_id {
+        sqlx::query("UPDATE prompts SET list = 'archived', updated_at = now() WHERE id = $1")
+            .bind(prompt_id)
+            .execute(&state.pool)
+            .await?;
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(load(&state, project_id, new_id).await?),
+    ))
+}

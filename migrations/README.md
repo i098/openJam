@@ -11,5 +11,6 @@ M0 owns `0001` to `0999`. Each later slice owns one range, so parallel pull requ
 | M6 agent surface | `6000` to `6999` |
 | Onboarding v2 | `7000` to `7999` |
 | Brand and Context settings | `8000` to `8999` |
+| Chat, CLI parity | `9000` to `9999` |
 
 Never edit a merged migration. Add a new one in your range.

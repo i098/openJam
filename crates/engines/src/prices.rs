@@ -3,7 +3,7 @@
 //! shortcut: search tool fees are not priced, only tokens. Add a per-search fee when cost reports
 //! must match a provider invoice.
 
-const PRICES: &[(&str, f64, f64)] = &[
+pub const PRICES: &[(&str, f64, f64)] = &[
     // The longest prefix wins, so list `gpt-5-mini` before `gpt-5`.
     ("gpt-5-mini", 0.25, 2.0),
     ("gpt-5-nano", 0.05, 0.40),

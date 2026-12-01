@@ -816,3 +816,67 @@ pub async fn report_opportunity_agent_failure(
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanBatch {
+    pub opportunity_ids: Vec<Uuid>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedPlan {
+    pub opportunity_id: Uuid,
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanBatchResult {
+    pub accepted: Vec<Uuid>,
+    /// Opportunities that are missing, held, dismissed or already written.
+    pub skipped: Vec<SkippedPlan>,
+}
+
+#[utoipa::path(
+    post, path = "/v1/plan-batches", tag = "Planning", operation_id = "create_plan_batch",
+    summary = "Have Jam write several opportunities",
+    description = "The same as a plan request for each opportunity. One that cannot start is skipped with its reason; the others still start.",
+    security(("bearerAuth" = [])),
+    request_body = PlanBatch,
+    responses(
+        (status = 202, body = PlanBatchResult),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody),
+    )
+)]
+pub async fn create_plan_batch(
+    State(state): State<AppState>,
+    principal: Principal,
+    Json(body): Json<PlanBatch>,
+) -> Result<(StatusCode, Json<PlanBatchResult>)> {
+    if body.opportunity_ids.is_empty() || body.opportunity_ids.len() > 100 {
+        return Err(ApiError::bad("opportunityIds must hold 1 to 100 ids"));
+    }
+    let mut result = PlanBatchResult {
+        accepted: Vec::new(),
+        skipped: Vec::new(),
+    };
+    for id in body.opportunity_ids {
+        let started = match load(&state, &principal, id).await {
+            Ok(_) => start_plan(&state.pool, id).await,
+            Err(e) => Err(e),
+        };
+        match started {
+            Ok(()) => result.accepted.push(id),
+            Err(ApiError(e @ (Error::NotFound(_) | Error::Conflict(_)))) => {
+                result.skipped.push(SkippedPlan {
+                    opportunity_id: id,
+                    reason: e.public_message(),
+                });
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok((StatusCode::ACCEPTED, Json(result)))
+}

@@ -309,7 +309,7 @@ pub async fn remove_destination(
     Ok(StatusCode::NO_CONTENT)
 }
 
-fn github_problem(e: GithubError) -> ApiError {
+pub(crate) fn github_problem(e: GithubError) -> ApiError {
     if e.is_permanent() {
         ApiError::bad(e.to_string())
     } else {
