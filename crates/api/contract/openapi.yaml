@@ -2309,6 +2309,143 @@ paths:
                 $ref: '#/components/schemas/ApiErrorBody'
       security:
       - bearerAuth: []
+  /v1/engines/accounts/{accountId}:
+    delete:
+      tags:
+      - Engines
+      summary: Remove a plan sign-in
+      operationId: remove_engine_account
+      parameters:
+      - name: accountId
+        in: path
+        description: The plan account to remove
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineList'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
+  /v1/engines/chatgpt/signin:
+    post:
+      tags:
+      - Engines
+      summary: Start a ChatGPT plan sign-in
+      operationId: start_chatgpt_signin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatgptSigninStart'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatgptSignin'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
+  /v1/engines/chatgpt/signin/complete:
+    post:
+      tags:
+      - Engines
+      summary: Finish a ChatGPT plan sign-in
+      operationId: complete_chatgpt_signin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatgptSigninComplete'
+        required: true
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngineList'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '403':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+      security:
+      - bearerAuth: []
   /v1/events/stream:
     get:
       tags:
@@ -5402,6 +5539,30 @@ components:
         value:
           type: number
           format: double
+    ChatgptSignin:
+      type: object
+      required:
+      - authorizeUrl
+      properties:
+        authorizeUrl:
+          type: string
+          description: Open this address in a browser and sign in.
+    ChatgptSigninComplete:
+      type: object
+      required:
+      - callbackUrl
+      properties:
+        callbackUrl:
+          type: string
+          description: The full address the browser went to after the sign-in.
+    ChatgptSigninStart:
+      type: object
+      properties:
+        label:
+          type:
+          - string
+          - 'null'
+          description: The account name. Default `ChatGPT`. Use the same label again to sign in again.
     Claim:
       type: object
       description: Send `{}`.
@@ -5928,7 +6089,13 @@ components:
       type: object
       required:
       - engines
+      - accounts
       properties:
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanAccount'
+          description: The plan sign-ins of the workspace.
         engines:
           type: array
           items:
@@ -6741,6 +6908,32 @@ components:
       properties:
         paused:
           type: boolean
+    PlanAccount:
+      type: object
+      description: A plan sign-in. Its tokens are never returned.
+      required:
+      - id
+      - provider
+      - label
+      - enabled
+      - createdAt
+      properties:
+        createdAt:
+          type: string
+          format: date-time
+        email:
+          type:
+          - string
+          - 'null'
+        enabled:
+          type: boolean
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        provider:
+          type: string
     PlanBatch:
       type: object
       required:

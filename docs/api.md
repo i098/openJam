@@ -56,8 +56,11 @@ so they are not tools.
 
 | Route | Does |
 |---|---|
-| `GET /v1/engines` | The OpenAI and Claude engines and whether each has an API key. Never returns a key. |
+| `GET /v1/engines` | The OpenAI and Claude engines, whether each has an API key, and the plan sign-ins (`accounts`). Never returns a key or token. |
 | `PUT /v1/engines` | Set (`key`) or remove (`key: null`) the API key of one provider. Owner session or API key. |
+| `POST /v1/engines/chatgpt/signin` | Start a ChatGPT plan sign-in; returns `authorizeUrl`. Owner session or API key. |
+| `POST /v1/engines/chatgpt/signin/complete` | Finish it with `callbackUrl`, the address the browser went to. |
+| `DELETE /v1/engines/accounts/{accountId}` | Remove a plan sign-in. |
 | `GET /v1/chat/models` | The engines the chat can use: OpenAI and Claude backends with an account. |
 | `GET`, `POST /v1/chat/threads` | List your threads, or start one. |
 | `GET`, `DELETE /v1/chat/threads/{id}` | A thread with its messages, or remove it. |

@@ -639,3 +639,101 @@ async fn engine_keys_are_sealed_and_never_returned(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "remove: {body}");
     assert_eq!(body["engines"][1]["hasKey"], false);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn chatgpt_signin_starts_lists_and_removes(pool: PgPool) {
+    use openjam_engines::{pool::Pool, secrets::Keyring};
+    let app = router(AppState {
+        pool: pool.clone(),
+        config: Arc::new(Config {
+            database_url: "unused in tests".into(),
+            bind: "127.0.0.1:0".into(),
+            allow_signup: true,
+            cookie_secure: false,
+            session_days: 30,
+            scan_cap_per_day: None,
+        }),
+        github: None,
+        chat: None,
+        engines: Some(Pool::new(pool.clone(), Arc::new(Keyring::generate().0))),
+    });
+    let (_, cookie, _) = send(
+        &app,
+        json_request(
+            "POST",
+            "/auth/signup",
+            json!({"email":"a@b.co","password":"hunter22"}),
+        ),
+    )
+    .await;
+    let cookie = cookie.unwrap();
+    let call = |method: &str, uri: &str, body: Value| {
+        let mut request = json_request(method, uri, body);
+        request
+            .headers_mut()
+            .insert(header::COOKIE, cookie.parse().unwrap());
+        request
+    };
+
+    let (status, _, body) = send(&app, call("POST", "/v1/engines/chatgpt/signin", json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "start: {body}");
+    let url = url::Url::parse(body["authorizeUrl"].as_str().unwrap()).unwrap();
+    assert!(url.path().ends_with("/api/accounts/authorize"), "{url}");
+    let state: String = url
+        .query_pairs()
+        .find(|(k, _)| k == "state")
+        .unwrap()
+        .1
+        .into_owned();
+    let label: String = sqlx::query_scalar("SELECT label FROM engine_login_flows WHERE state = $1")
+        .bind(&state)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(label, "ChatGPT");
+
+    // A state this workspace did not start is refused before anything reaches OpenAI.
+    let (status, _, body) = send(
+        &app,
+        call(
+            "POST",
+            "/v1/engines/chatgpt/signin/complete",
+            json!({"callbackUrl":"http://127.0.0.1:1455/auth/callback?code=x&state=other"}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "foreign state: {body}");
+
+    // A finished sign-in: the list shows the account and never its sealed tokens.
+    let workspace: uuid::Uuid = sqlx::query_scalar("SELECT workspace_id FROM engine_login_flows")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let backend: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO engine_backends (workspace_id, provider) VALUES ($1, 'openai') RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let account: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO engine_accounts (backend_id, mode, label, credential_ciphertext, identity_email)
+         VALUES ($1, 'plan', 'ChatGPT', 'sealed-token', 'me@x.co') RETURNING id",
+    )
+    .bind(backend)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (status, _, body) = send(&app, call("GET", "/v1/engines", json!(null))).await;
+    assert_eq!(status, StatusCode::OK, "list: {body}");
+    assert_eq!(body["accounts"][0]["id"], account.to_string());
+    assert_eq!(body["accounts"][0]["email"], "me@x.co");
+    assert!(!body.to_string().contains("sealed-token"), "token leaked: {body}");
+
+    let uri = format!("/v1/engines/accounts/{account}");
+    let (status, _, body) = send(&app, call("DELETE", &uri, json!(null))).await;
+    assert_eq!(status, StatusCode::OK, "remove: {body}");
+    assert_eq!(body["accounts"], json!([]));
+    let (status, _, _) = send(&app, call("DELETE", &uri, json!(null))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

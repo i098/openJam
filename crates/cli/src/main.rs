@@ -181,8 +181,9 @@ const OPS: &[Op] = &[
     op("connect", "start", "POST", "/v1/agent-connect", "Start an agent connection", Data),
     op("connect", "poll", "GET", "/v1/agent-connect/{pollToken}", "Poll an agent connection", NoBody),
     op("events", "stream", "GET", "/v1/events/stream", "Stream the workspace events", NoBody),
-    op("engines", "list", "GET", "/v1/engines", "Show each engine and whether it has a key", NoBody),
+    op("engines", "list", "GET", "/v1/engines", "Show each engine, whether it has a key, and the plan sign-ins", NoBody),
     op("engines", "remove", "PUT", "/v1/engines", "Remove the key of an engine", Field("provider")),
+    op("engines", "signout", "DELETE", "/v1/engines/accounts/{accountId}", "Remove a plan sign-in", NoBody),
 ];
 
 const GROUPS: &[(&str, &str)] = &[
@@ -207,7 +208,7 @@ const GROUPS: &[(&str, &str)] = &[
     ("chat", "The chat assistant"),
     ("connect", "Agent connections"),
     ("events", "Workspace events"),
-    ("engines", "Engine API keys"),
+    ("engines", "Engine API keys and plan sign-ins"),
 ];
 
 /// The `{param}` names in a path template, in order.
@@ -281,6 +282,12 @@ fn cli() -> Command {
                             .required(true)
                             .value_parser(["openai", "claude"]),
                     ),
+            );
+            g = g.subcommand(
+                Command::new("signin")
+                    .about("Sign in with a plan: open the printed address, then paste the address the browser went to")
+                    .arg(Arg::new("provider").required(true).value_parser(["chatgpt"]))
+                    .arg(Arg::new("label").long("label").help("The account name; default ChatGPT")),
             );
         }
         root = root.subcommand(g);
@@ -449,17 +456,33 @@ impl Client {
         Ok(true)
     }
 
+    /// An engine list: the engines, then the plan sign-ins. `render` shows only one list.
+    async fn print_engines(&self, res: reqwest::Response) -> Result<(), String> {
+        let v: Value = res.json().await.map_err(|e| e.to_string())?;
+        if self.json {
+            println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+            return Ok(());
+        }
+        print!("{}", render(&v["engines"]));
+        if v["accounts"].as_array().is_some_and(|a| !a.is_empty()) {
+            print!("\nPlan sign-ins:\n{}", render(&v["accounts"]));
+        }
+        Ok(())
+    }
+
     /// Why a scan failed. The API gives no reason, so name the one cause it can see.
     async fn scan_failure(&self) -> String {
-        let keyed =
-            match self.send("GET", "/v1/engines", &[], None).await {
-                Ok(r) => r.json::<Value>().await.ok().and_then(|v| {
-                    Some(v["engines"].as_array()?.iter().any(|e| e["hasKey"] == true))
-                }),
-                Err(_) => None,
-            };
+        let keyed = match self.send("GET", "/v1/engines", &[], None).await {
+            Ok(r) => r.json::<Value>().await.ok().and_then(|v| {
+                Some(
+                    v["engines"].as_array()?.iter().any(|e| e["hasKey"] == true)
+                        || v["accounts"].as_array().is_some_and(|a| !a.is_empty()),
+                )
+            }),
+            Err(_) => None,
+        };
         if keyed == Some(false) {
-            "no engine has an API key; add one with `openjam engines add openai`".into()
+            "no engine has an API key or plan sign-in; add one with `openjam engines add openai` or `openjam engines signin chatgpt`".into()
         } else {
             "not reported by the API; see `openjam notifications list`".into()
         }
@@ -643,8 +666,35 @@ async fn run(m: ArgMatches) -> Result<(), String> {
             .unwrap_or_default();
         let body = json!({ "provider": provider, "key": stdin_secret("key")? });
         let res = client.send("PUT", "/v1/engines", &[], Some(&body)).await?;
-        client.print(res).await?;
-        return Ok(());
+        return client.print_engines(res).await;
+    }
+    if (group, name) == ("engines", "signin") {
+        let body = json!({ "label": cm.get_one::<String>("label") });
+        let res = client
+            .send("POST", "/v1/engines/chatgpt/signin", &[], Some(&body))
+            .await?;
+        let v: Value = res.json().await.map_err(|e| e.to_string())?;
+        let url = v["authorizeUrl"]
+            .as_str()
+            .ok_or("the API returned no sign-in address")?;
+        eprintln!("Open this address in a browser and sign in to ChatGPT:\n\n{url}\n");
+        eprintln!(
+            "The browser then goes to a 127.0.0.1 address that may not load. Paste that full address here:"
+        );
+        let mut line = String::new();
+        std::io::stdin()
+            .read_line(&mut line)
+            .map_err(|e| format!("cannot read the address from stdin: {e}"))?;
+        let body = json!({ "callbackUrl": line.trim() });
+        let res = client
+            .send(
+                "POST",
+                "/v1/engines/chatgpt/signin/complete",
+                &[],
+                Some(&body),
+            )
+            .await?;
+        return client.print_engines(res).await;
     }
     let o = OPS
         .iter()
@@ -675,7 +725,9 @@ async fn run(m: ArgMatches) -> Result<(), String> {
         }
     }
     let res = client.send(o.method, &path, &query, body.as_ref()).await?;
-    if (group, name) == ("scans", "get") && !client.json {
+    if group == "engines" {
+        client.print_engines(res).await?;
+    } else if (group, name) == ("scans", "get") && !client.json {
         let mut v: Value = res.json().await.map_err(|e| e.to_string())?;
         if v["status"] == "failed" {
             v["reason"] = client.scan_failure().await.into();
