@@ -50,7 +50,7 @@ fn serve(listener: TcpListener) {
                 "200 OK",
                 "text/event-stream",
                 "",
-                "event: message\ndata: {\"content\":\"hello\"}\n\nevent: done\ndata: {}\n\n"
+                "event: message\ndata: {\"role\":\"assistant\",\"content\":\"hello\"}\n\nevent: done\ndata: {}\n\n"
                     .to_string(),
             ),
             _ => (
@@ -105,7 +105,7 @@ fn login_then_use_the_session() {
     let config = config.to_str().unwrap();
 
     let (ok, _, err) = openjam(&url, config, &["projects", "list"], "");
-    assert!(!ok && err.contains("401"), "{err}");
+    assert!(!ok && err.contains("not signed in"), "{err}");
 
     let (ok, _, err) = openjam(&url, config, &["auth", "login", "a@b.co"], "hunter22\n");
     assert!(ok, "{err}");
@@ -121,8 +121,5 @@ fn login_then_use_the_session() {
 
     let (ok, out, err) = openjam(&url, config, &["chat", "send", "t1", "hi"], "");
     assert!(ok, "{err}");
-    assert!(
-        out.contains("data: {\"content\":\"hello\"}") && out.contains("event: done"),
-        "{out}"
-    );
+    assert_eq!(out, "assistant: hello\n");
 }
