@@ -3061,6 +3061,8 @@ export interface components {
         VisibilityRunSummary: {
             /** Format: date-time */
             createdAt: string;
+            /** @description Why the scan failed: the error of its newest failed call. Null when no call failed. */
+            error?: string | null;
             /** Format: date-time */
             finishedAt?: string | null;
             /** Format: int32 */

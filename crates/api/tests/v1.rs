@@ -312,7 +312,7 @@ async fn readyz_and_metrics(pool: PgPool) {
 /// The dashboard's first-run path: brand, competitors, prompts, then a scan.
 #[sqlx::test(migrations = "../../migrations")]
 async fn brand_prompts_and_scan(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool.clone());
     let (status, cookie, body) = send(
         &app,
         json_request(
@@ -485,6 +485,28 @@ async fn brand_prompts_and_scan(pool: PgPool) {
         body["projects"][0]["status"], "active",
         "project went live: {body}"
     );
+
+    // A running first scan blocks research; a failed one shows its reason and does not.
+    let (status, _, body) = send(&app, call("POST", "/v1/research-requests", json!({}))).await;
+    assert_eq!(status, StatusCode::CONFLICT, "scan running: {body}");
+    let run_uuid: uuid::Uuid = run_id.parse().unwrap();
+    sqlx::query("UPDATE scan_calls SET status = 'failed', error = 'model not supported', finished_at = now() WHERE run_id = $1")
+        .bind(run_uuid)
+        .execute(&pool)
+        .await
+        .unwrap();
+    openjam_core::tracking::refresh_run(&pool, run_uuid)
+        .await
+        .unwrap();
+    let (_, _, body) = send(
+        &app,
+        call("GET", &format!("/v1/visibility-runs/{run_id}"), json!(null)),
+    )
+    .await;
+    assert_eq!(body["status"], "failed", "{body}");
+    assert_eq!(body["error"], "model not supported", "{body}");
+    let (status, _, body) = send(&app, call("POST", "/v1/research-requests", json!({}))).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "failed scan: {body}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]
