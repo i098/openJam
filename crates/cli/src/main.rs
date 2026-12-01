@@ -948,6 +948,19 @@ mod tests {
     }
 
     #[test]
+    fn render_tables_metric_rows() {
+        let v = json!({"metric":"visibility","rows":[
+            {"brand":"Acme","answerCount":4,"mentions":3,"visibilityScore":75.0,"domain":"acme.com"},
+            {"brand":"Bo","answerCount":4,"mentions":0,"visibilityScore":0.0,"domain":null}]});
+        assert_eq!(
+            render(&v),
+            "answerCount  brand  domain    mentions  visibilityScore\n\
+             4            Acme   acme.com  3         75.0\n\
+             4            Bo     -         0         0.0\n"
+        );
+    }
+
+    #[test]
     fn path_segments_are_encoded() {
         assert_eq!(utf8_percent("Acme Co/x"), "Acme%20Co%2Fx");
     }
