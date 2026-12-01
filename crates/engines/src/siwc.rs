@@ -647,11 +647,25 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Models Codex accepts with a ChatGPT account: `visibility: "list"` slugs in the Codex CLI
-/// catalog (openai/codex `codex-rs/models-manager/models.json`). API-key names such as `gpt-5`
-/// answer 400 `model_not_found` there.
-pub const PLAN_BIG_MODEL: &str = "gpt-6.2-sol";
-pub const PLAN_SMALL_MODEL: &str = "gpt-6-luna";
+/// Models a ChatGPT-plan sign-in takes on `/v1/responses`, best first. A live probe (2026-12-01,
+/// two sign-ins, issue #60) found only these three accepted; `gpt-6.2-sol`, `gpt-6-sol`,
+/// `gpt-5.6-sol`, `gpt-5` and other API-key names answered 400 `model_not_found`. The plan token
+/// gets an empty `/v1/models` list, so there is no listing to read.
+pub const PLAN_MODELS: &[&str] = &["gpt-5.6-terra", "gpt-6-luna", "gpt-5.6-luna"];
+pub const PLAN_BIG_MODEL: &str = PLAN_MODELS[0];
+pub const PLAN_SMALL_MODEL: &str = PLAN_MODELS[1];
+
+/// The models to try after `model` is refused, in order.
+fn fallback_models(model: &str) -> impl Iterator<Item = &'static str> + '_ {
+    PLAN_MODELS.iter().copied().filter(move |m| *m != model)
+}
+
+/// OpenAI's answer when the plan does not take this model.
+fn model_refused(status: u16, text: &str) -> bool {
+    status == 400
+        && serde_json::from_str::<Value>(text)
+            .is_ok_and(|v| v["error"]["code"] == "model_not_found")
+}
 
 /// OpenAI plan engine: `POST /v1/responses` with the plan token, as a stream.
 pub struct OpenaiPlanEngine {
@@ -671,15 +685,20 @@ impl OpenaiPlanEngine {
         format!("{}{path}", self.siwc.cfg.api_base)
     }
 
-    /// POST a streaming request. A 401 refreshes the token once and runs again.
-    async fn stream(&self, account: &Account, body: &Value) -> Result<Value, EngineError> {
+    /// POST a streaming request. A 401 refreshes the token once and runs again. A model the plan
+    /// does not take moves `body["model"]` on to the next of `PLAN_MODELS`.
+    // shortcut: a refused model is tried again on every call; remember the accepted one per account if a configured plan model keeps getting refused.
+    async fn stream(&self, account: &Account, body: &mut Value) -> Result<Value, EngineError> {
         let mut token = self.siwc.access_token(account.id, false).await?;
-        for attempt in 0..2 {
+        let first = body["model"].as_str().unwrap_or_default().to_owned();
+        let mut fallback = fallback_models(&first);
+        let mut refreshed = false;
+        loop {
             let resp = self
                 .http
                 .post(self.url("/v1/responses"))
                 .bearer_auth(token.expose())
-                .json(body)
+                .json(&*body)
                 .send()
                 .await
                 .map_err(send_error)?;
@@ -690,8 +709,16 @@ impl OpenaiPlanEngine {
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_owned);
             let text = resp.text().await.map_err(send_error)?;
-            if status == 401 && attempt == 0 {
+            if status == 401 && !refreshed {
+                refreshed = true;
                 token = self.siwc.access_token(account.id, true).await?;
+                continue;
+            }
+            if model_refused(status, &text)
+                && let Some(next) = fallback.next()
+            {
+                tracing::warn!(refused = %body["model"], next, "plan model refused");
+                body["model"] = next.into();
                 continue;
             }
             if status >= 400 {
@@ -699,19 +726,28 @@ impl OpenaiPlanEngine {
             }
             return completed_response(&text);
         }
-        Err(EngineError::Unauthorized)
     }
 }
 
 /// The `response` of the `response.completed` event. A stream with no such event is not an answer.
+/// The plan stream sends that event with an empty `output`; the items come one by one in
+/// `response.output_item.done` events, so they fill it.
 fn completed_response(sse: &str) -> Result<Value, EngineError> {
-    for event in sse
+    let mut items = Vec::new();
+    for mut event in sse
         .lines()
         .filter_map(|l| l.strip_prefix("data:"))
         .filter_map(|d| serde_json::from_str::<Value>(d.trim()).ok())
     {
         match event["type"].as_str() {
-            Some("response.completed") => return Ok(event["response"].clone()),
+            Some("response.output_item.done") => items.push(event["item"].take()),
+            Some("response.completed") => {
+                let mut response = event["response"].take();
+                if response["output"].as_array().is_none_or(Vec::is_empty) {
+                    response["output"] = Value::Array(items);
+                }
+                return Ok(response);
+            }
             Some("response.failed") => {
                 let err = &event["response"]["error"];
                 let limit = err["code"]
@@ -754,16 +790,17 @@ impl Engine for OpenaiPlanEngine {
         account: &Account,
         request: &EngineRequest,
     ) -> Result<EngineAnswer, EngineError> {
-        let model = request.model.as_deref().unwrap_or(PLAN_BIG_MODEL);
-        let body = json!({
-            "model": model, "stream": true, "store": false,
+        let mut body = json!({
+            "model": request.model.as_deref().unwrap_or(PLAN_BIG_MODEL),
+            "stream": true, "store": false,
             "instructions": "Search the web and cite your sources.",
             "include": ["web_search_call.action.sources"],
-            "tools": [{"type": "web_search"}],
+            "tools": [{"type": "web_search"}], "tool_choice": "required",
             "input": [{"role": "user", "content": request.prompt}],
         });
-        let response = self.stream(account, &body).await?;
-        let mut answer = parse_openai_response(&response, model)?;
+        let response = self.stream(account, &mut body).await?;
+        let mut answer =
+            parse_openai_response(&response, body["model"].as_str().unwrap_or_default())?;
         // The plan pays for the call. It costs no money.
         answer.cost_cents = Some(0.0);
         Ok(answer)
@@ -774,13 +811,14 @@ impl Engine for OpenaiPlanEngine {
         account: &Account,
         request: &CompletionRequest,
     ) -> Result<Completion, EngineError> {
-        let body = json!({
+        let mut body = json!({
             "model": request.model, "stream": true, "store": false,
             "instructions": request.system,
             "input": [{"role": "user", "content": request.user}],
         });
-        let response = self.stream(account, &body).await?;
-        let mut done = parse_openai_completion(&response, &request.model)?;
+        let response = self.stream(account, &mut body).await?;
+        let mut done =
+            parse_openai_completion(&response, body["model"].as_str().unwrap_or_default())?;
         done.cost_cents = Some(0.0);
         Ok(done)
     }
@@ -845,5 +883,29 @@ mod tests {
     fn only_the_completed_event_gives_an_answer() {
         let sse = "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[]}}\n\n";
         assert_eq!(completed_response(sse).unwrap()["status"], "completed");
+    }
+
+    #[test]
+    fn streamed_items_fill_an_empty_completed_output() {
+        let sse = "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"web_search_call\"}}\n\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"message\"}}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[]}}\n\n";
+        let output = &completed_response(sse).unwrap()["output"];
+        assert_eq!(output[0]["type"], "web_search_call");
+        assert_eq!(output[1]["type"], "message");
+    }
+
+    #[test]
+    fn a_refused_model_falls_back_through_the_other_plan_models() {
+        assert_eq!(
+            fallback_models("gpt-6.2-sol").collect::<Vec<_>>(),
+            PLAN_MODELS
+        );
+        assert_eq!(
+            fallback_models(PLAN_SMALL_MODEL).collect::<Vec<_>>(),
+            ["gpt-5.6-terra", "gpt-5.6-luna"]
+        );
+        let refused = r#"{"detail":"The 'gpt-6.2-sol' model is not supported when using Codex with a ChatGPT account.","error":{"type":"invalid_request_error","code":"model_not_found"}}"#;
+        assert!(model_refused(400, refused));
+        assert!(!model_refused(429, refused));
+        assert!(!model_refused(400, r#"{"error":{"code":"invalid_value"}}"#));
     }
 }
