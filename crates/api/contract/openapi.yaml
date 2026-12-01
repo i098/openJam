@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: openJam API
-  description: The `/v1` contract. Operations marked "not built yet" answer 501 until their slice lands.
+  description: The `/v1` contract.
   version: 0.1.0
 servers:
 - url: /
@@ -929,10 +929,16 @@ paths:
     get:
       tags:
       - Billing
-      summary: Get /v1/billing (not built yet)
+      summary: The plan and the month's spend
       operationId: get_billing
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billing'
+        '401':
           description: ''
           content:
             application/json:
@@ -1047,10 +1053,36 @@ paths:
     put:
       tags:
       - Brand
-      summary: Put /v1/brand/competitors (not built yet)
+      summary: Replace all competitors
       operationId: pin_competitors
+      parameters:
+      - name: projectId
+        in: query
+        description: The project; newest when omitted
+        required: false
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCompetitors'
+        required: true
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompetitorList'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
           description: ''
           content:
             application/json:
@@ -1101,10 +1133,36 @@ paths:
     delete:
       tags:
       - Brand
-      summary: Delete /v1/brand/competitors (not built yet)
+      summary: Remove competitors
       operationId: unpin_competitors
+      parameters:
+      - name: projectId
+        in: query
+        description: The project; newest when omitted
+        required: false
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCompetitors'
+        required: true
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CompetitorList'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
           description: ''
           content:
             application/json:
@@ -1215,11 +1273,35 @@ paths:
     post:
       tags:
       - Brand
-      summary: Post /v1/brand/recalibrations (not built yet)
+      summary: Draft the brand again from the website
       operationId: recalibrate_brand
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Recalibration'
+        required: true
       responses:
-        '501':
+        '202':
           description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteDraft'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: No model account is set
           content:
             application/json:
               schema:
@@ -1960,10 +2042,16 @@ paths:
     get:
       tags:
       - Credits
-      summary: Get /v1/credits (not built yet)
+      summary: What is left under the spend cap
       operationId: get_credits
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billing'
+        '401':
           description: ''
           content:
             application/json:
@@ -2913,10 +3001,29 @@ paths:
     post:
       tags:
       - Planning
-      summary: Post /v1/plan-batches (not built yet)
+      summary: Have Jam write several opportunities
+      description: The same as a plan request for each opportunity. One that cannot start is skipped with its reason; the others still start.
       operationId: create_plan_batch
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanBatch'
+        required: true
       responses:
-        '501':
+        '202':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanBatchResult'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
           description: ''
           content:
             application/json:
@@ -2928,15 +3035,15 @@ paths:
     get:
       tags:
       - Pricing
-      summary: Get /v1/pricing (not built yet)
+      summary: The model prices the usage ledger uses
       operationId: get_pricing
       responses:
-        '501':
+        '200':
           description: ''
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiErrorBody'
+                $ref: '#/components/schemas/Pricing'
   /v1/projects:
     get:
       tags:
@@ -3152,10 +3259,36 @@ paths:
     put:
       tags:
       - Prompts
-      summary: Put /v1/prompts (not built yet)
+      summary: Replace all prompts
       operationId: edit_prompts_bulk
+      parameters:
+      - name: projectId
+        in: query
+        description: The project; newest when omitted
+        required: false
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkPrompts'
+        required: true
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplacedPrompts'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
           description: ''
           content:
             application/json:
@@ -3276,10 +3409,23 @@ paths:
     get:
       tags:
       - Prompts
-      summary: Get /v1/prompts/suggestions (not built yet)
+      summary: List prompt suggestions
       operationId: get_prompt_suggestion
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromptSuggestions'
+        '401':
           description: ''
           content:
             application/json:
@@ -3290,11 +3436,35 @@ paths:
     post:
       tags:
       - Prompts
-      summary: Post /v1/prompts/suggestions (not built yet)
+      summary: Generate prompt suggestions
       operationId: suggest_prompts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Recalibration'
+        required: true
       responses:
-        '501':
+        '202':
           description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteDraft'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: No model account is set
           content:
             application/json:
               schema:
@@ -3304,10 +3474,19 @@ paths:
     delete:
       tags:
       - Prompts
-      summary: Delete /v1/prompts/suggestions (not built yet)
+      summary: Dismiss prompt suggestions
       operationId: cancel_prompt_suggestion
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
       responses:
-        '501':
+        '204':
+          description: ''
+        '401':
           description: ''
           content:
             application/json:
@@ -3319,10 +3498,23 @@ paths:
     get:
       tags:
       - Prompts
-      summary: Get /v1/prompts/topics (not built yet)
+      summary: List the topics of the tracked prompts
       operationId: list_prompt_topics
+      parameters:
+      - name: projectId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromptTopics'
+        '401':
           description: ''
           content:
             application/json:
@@ -3334,17 +3526,36 @@ paths:
     delete:
       tags:
       - Prompts
-      summary: Delete /v1/prompts/topics/{topic} (not built yet)
+      summary: Remove a topic and archive its prompts
       operationId: remove_prompt_topic
       parameters:
       - name: topic
         in: path
-        description: Path parameter
+        description: The topic name
         required: true
         schema:
           type: string
+      - name: projectId
+        in: query
+        description: The project; newest when omitted
+        required: false
+        schema:
+          type: string
+          format: uuid
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArchivedPrompts'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
           description: ''
           content:
             application/json:
@@ -3592,17 +3803,42 @@ paths:
     post:
       tags:
       - Prompts
-      summary: Post /v1/prompts/{promptId}/replacements (not built yet)
+      summary: Replace a prompt
       operationId: replace_prompt
       parameters:
       - name: promptId
         in: path
-        description: Path parameter
+        description: The prompt to replace
         required: true
         schema:
           type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddPrompt'
+        required: true
       responses:
-        '501':
+        '201':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Prompt'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
           description: ''
           content:
             application/json:
@@ -3704,17 +3940,30 @@ paths:
     get:
       tags:
       - Site changes
-      summary: Get /v1/site-changes/{changeId} (not built yet)
+      summary: Get a site change
       operationId: get_site_change
       parameters:
       - name: changeId
         in: path
-        description: Path parameter
+        description: The site change
         required: true
         schema:
           type: string
+          format: uuid
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteChange'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
           description: ''
           content:
             application/json:
@@ -3725,18 +3974,33 @@ paths:
     delete:
       tags:
       - Site changes
-      summary: Delete /v1/site-changes/{changeId} (not built yet)
+      summary: Discard a site change
       operationId: discard_site_change
       parameters:
       - name: changeId
         in: path
-        description: Path parameter
+        description: The site change
         required: true
         schema:
           type: string
+          format: uuid
       responses:
-        '501':
+        '204':
           description: ''
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '409':
+          description: A pull request is open for it
           content:
             application/json:
               schema:
@@ -3747,18 +4011,55 @@ paths:
     post:
       tags:
       - Site changes
-      summary: Post /v1/site-changes/{changeId}/pull-requests (not built yet)
+      summary: Open a pull request with a site change
       operationId: create_site_change_pull_request
       parameters:
       - name: changeId
         in: path
-        description: Path parameter
+        description: The site change
         required: true
         schema:
           type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SiteChangePullRequest'
+        required: true
       responses:
-        '501':
+        '201':
           description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SiteChange'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '404':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '409':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '422':
+          description: No GitHub destination, or the change has no file
           content:
             application/json:
               schema:
@@ -3865,10 +4166,28 @@ paths:
     put:
       tags:
       - Usage
-      summary: Put /v1/usage/cap (not built yet)
+      summary: Set the monthly spend cap
       operationId: set_usage_cap
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsageCap'
+        required: true
       responses:
-        '501':
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Billing'
+        '400':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorBody'
+        '401':
           description: ''
           content:
             application/json:
@@ -4819,6 +5138,14 @@ components:
           - string
           - 'null'
           format: date-time
+    ArchivedPrompts:
+      type: object
+      required:
+      - archived
+      properties:
+        archived:
+          type: integer
+          format: int64
     Article:
       type: object
       required:
@@ -4868,6 +5195,37 @@ components:
           - string
           - 'null'
           format: date-time
+    Billing:
+      type: object
+      description: |-
+        The spend of this install. Self-hosted: no plan and no payment, only the usage ledger and the
+        optional monthly spend cap the engine router enforces.
+      required:
+      - plan
+      - paymentRequired
+      - costCentsMonth
+      properties:
+        costCentsMonth:
+          type: number
+          format: double
+        paymentRequired:
+          type: boolean
+          description: 'Always `false`: you pay the model providers directly.'
+        plan:
+          type: string
+          description: Always `self_hosted`.
+        remainingCentsMonth:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: 'What is left under the cap this month. `null`: no cap.'
+        spendCapCentsMonth:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: '`null`: no cap.'
     BrandCompetitor:
       type: object
       required:
@@ -6108,6 +6466,22 @@ components:
           - 'null'
           format: double
           description: '`null` when the window has no answers to measure.'
+    ModelPrice:
+      type: object
+      required:
+      - modelPrefix
+      - inputUsdPerMillionTokens
+      - outputUsdPerMillionTokens
+      properties:
+        inputUsdPerMillionTokens:
+          type: number
+          format: double
+        modelPrefix:
+          type: string
+          description: Model names that start with this prefix use this price.
+        outputUsdPerMillionTokens:
+          type: number
+          format: double
     Notification:
       type: object
       required:
@@ -6367,6 +6741,32 @@ components:
       properties:
         paused:
           type: boolean
+    PlanBatch:
+      type: object
+      required:
+      - opportunityIds
+      properties:
+        opportunityIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+    PlanBatchResult:
+      type: object
+      required:
+      - accepted
+      - skipped
+      properties:
+        accepted:
+          type: array
+          items:
+            type: string
+            format: uuid
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkippedPlan'
+          description: Opportunities that are missing, held, dismissed or already written.
     PlatformBreakdownRow:
       type: object
       required:
@@ -6394,6 +6794,20 @@ components:
           type: string
         visibilityScore:
           $ref: '#/components/schemas/MetricValue'
+    Pricing:
+      type: object
+      required:
+      - plan
+      - models
+      properties:
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModelPrice'
+          description: The list prices the usage ledger uses to cost each model call.
+        plan:
+          type: string
+          description: 'Always `self_hosted`: openJam charges nothing.'
     ProjectList:
       type: object
       required:
@@ -6611,6 +7025,63 @@ components:
           type:
           - string
           - 'null'
+    PromptSuggestion:
+      type: object
+      required:
+      - text
+      - topic
+      - intent
+      properties:
+        intent:
+          type: string
+        text:
+          type: string
+        topic:
+          type: string
+    PromptSuggestions:
+      type: object
+      required:
+      - status
+      - suggestions
+      properties:
+        draftId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 'The newest draft that is not dismissed. `None`: nothing was suggested.'
+        error:
+          type:
+          - string
+          - 'null'
+        status:
+          type: string
+          description: '`none`, `queued`, `running`, `done` or `failed`.'
+        suggestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PromptSuggestion'
+          description: The drafted prompts that are not tracked yet.
+    PromptTopic:
+      type: object
+      required:
+      - name
+      - promptCount
+      properties:
+        name:
+          type: string
+        promptCount:
+          type: integer
+          format: int64
+    PromptTopics:
+      type: object
+      required:
+      - topics
+      properties:
+        topics:
+          type: array
+          items:
+            $ref: '#/components/schemas/PromptTopic'
     Publication:
       type: object
       required:
@@ -6670,6 +7141,24 @@ components:
         timezone:
           type: string
           description: An IANA zone, for example `Europe/Berlin`.
+    Recalibration:
+      type: object
+      properties:
+        audience:
+          type:
+          - string
+          - 'null'
+          description: Who buys from the brand, as a hint for the model.
+        locale:
+          type:
+          - string
+          - 'null'
+          description: Market and language; the project's locale when omitted.
+        projectId:
+          type:
+          - string
+          - 'null'
+          format: uuid
     RegenerateContent:
       type: object
       required:
@@ -6686,6 +7175,23 @@ components:
       properties:
         name:
           type: string
+    ReplacedPrompts:
+      type: object
+      required:
+      - added
+      - existing
+      - archived
+      properties:
+        added:
+          type: integer
+          format: int64
+        archived:
+          type: integer
+          format: int64
+          description: Tracked prompts not in the new list. They move to the `archived` list with their answers.
+        existing:
+          type: integer
+          format: int64
     ReportAction:
       type: object
       required:
@@ -6881,6 +7387,66 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RevisionSummary'
+    SiteChange:
+      type: object
+      required:
+      - id
+      - projectId
+      - kind
+      - status
+      - createdAt
+      properties:
+        content:
+          type:
+          - string
+          - 'null'
+          description: The new file text.
+        createdAt:
+          type: string
+          format: date-time
+        diff:
+          type:
+          - string
+          - 'null'
+          description: The line diff to show for review.
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        path:
+          type:
+          - string
+          - 'null'
+          description: The file the change writes, from the repository root.
+        prUrl:
+          type:
+          - string
+          - 'null'
+        projectId:
+          type: string
+          format: uuid
+        prompt:
+          type:
+          - string
+          - 'null'
+          description: The prompt an agent can follow to make the change by hand.
+        status:
+          type: string
+          description: '`ready`, `in_review` or `discarded`.'
+        title:
+          type:
+          - string
+          - 'null'
+    SiteChangePullRequest:
+      type: object
+      properties:
+        destinationId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The GitHub destination; the project's first connected one when omitted.
     SiteDraft:
       type: object
       required:
@@ -6903,6 +7469,17 @@ components:
         status:
           type: string
           description: '`queued`, `running`, `done` or `failed`.'
+    SkippedPlan:
+      type: object
+      required:
+      - opportunityId
+      - reason
+      properties:
+        opportunityId:
+          type: string
+          format: uuid
+        reason:
+          type: string
     StartConnect:
       type: object
       properties:
@@ -7158,6 +7735,15 @@ components:
           type: integer
           format: int64
           description: Scans started in the current UTC day.
+    UsageCap:
+      type: object
+      properties:
+        spendCapCentsMonth:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: The monthly spend cap in cents; `null` removes it. Model calls stop at the cap.
     UsageEntry:
       type: object
       description: One row of the usage ledger.

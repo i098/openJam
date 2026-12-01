@@ -5,11 +5,10 @@ pub mod meta;
 pub mod projects;
 pub mod prompts;
 pub mod runs;
-pub mod stubs;
 
 use crate::{
     actions, analytics, answers, connect, content, notifications, opportunities, publishing,
-    research, site_drafts, state::AppState, stream, webhooks,
+    research, site_changes, site_drafts, state::AppState, stream, webhooks,
 };
 use axum::Router;
 use utoipa::openapi::{
@@ -18,12 +17,16 @@ use utoipa::openapi::{
 };
 use utoipa_axum::router::OpenApiRouter;
 
-/// Every `/v1` route, with its contract. New routes go in a slice module, never in `stubs`.
+/// Every `/v1` route, with its contract.
 pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
     let builder: OpenApiRouter<AppState> = OpenApiRouter::new();
     let (router, mut openapi) = builder
         .routes(utoipa_axum::routes!(meta::get_me, meta::update_me))
         .routes(utoipa_axum::routes!(meta::get_usage))
+        .routes(utoipa_axum::routes!(meta::set_usage_cap))
+        .routes(utoipa_axum::routes!(meta::get_billing))
+        .routes(utoipa_axum::routes!(meta::get_credits))
+        .routes(utoipa_axum::routes!(meta::get_pricing))
         .routes(utoipa_axum::routes!(
             projects::list_projects,
             projects::create_project
@@ -47,16 +50,28 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .routes(utoipa_axum::routes!(brand::get_brand, brand::update_brand))
         .routes(utoipa_axum::routes!(
             brand::list_brand_competitors,
-            brand::add_brand_competitors
+            brand::add_brand_competitors,
+            brand::pin_competitors,
+            brand::unpin_competitors
         ))
+        .routes(utoipa_axum::routes!(brand::recalibrate_brand))
         .routes(utoipa_axum::routes!(
             brand::update_brand_competitor,
             brand::remove_brand_competitor
         ))
         .routes(utoipa_axum::routes!(
             prompts::list_prompts,
-            prompts::add_prompt
+            prompts::add_prompt,
+            prompts::edit_prompts_bulk
         ))
+        .routes(utoipa_axum::routes!(prompts::list_prompt_topics))
+        .routes(utoipa_axum::routes!(prompts::remove_prompt_topic))
+        .routes(utoipa_axum::routes!(
+            prompts::suggest_prompts,
+            prompts::get_prompt_suggestion,
+            prompts::cancel_prompt_suggestion
+        ))
+        .routes(utoipa_axum::routes!(prompts::replace_prompt))
         .routes(utoipa_axum::routes!(prompts::add_prompts_bulk))
         .routes(utoipa_axum::routes!(prompts::get_prompt_cap))
         .routes(utoipa_axum::routes!(
@@ -125,6 +140,7 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .routes(utoipa_axum::routes!(research::get_research_report))
         .routes(utoipa_axum::routes!(research::create_research_request))
         .routes(utoipa_axum::routes!(opportunities::list_opportunities))
+        .routes(utoipa_axum::routes!(opportunities::create_plan_batch))
         .routes(utoipa_axum::routes!(opportunities::get_opportunity))
         .routes(utoipa_axum::routes!(opportunities::dismiss_opportunity))
         .routes(utoipa_axum::routes!(opportunities::restore_opportunity))
@@ -152,14 +168,17 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
         // Onboarding v2: the site draft the setup wizard polls.
         .routes(utoipa_axum::routes!(site_drafts::create_site_draft))
         .routes(utoipa_axum::routes!(site_drafts::get_site_draft))
-        .merge(stubs::stub_routes())
+        .routes(utoipa_axum::routes!(
+            site_changes::get_site_change,
+            site_changes::discard_site_change
+        ))
+        .routes(utoipa_axum::routes!(
+            site_changes::create_site_change_pull_request
+        ))
         .split_for_parts();
 
     openapi.info = Info::new("openJam API", env!("CARGO_PKG_VERSION"));
-    openapi.info.description = Some(
-        "The `/v1` contract. Operations marked \"not built yet\" answer 501 until their slice lands."
-            .into(),
-    );
+    openapi.info.description = Some("The `/v1` contract.".into());
     openapi.servers = Some(vec![Server::new("/")]);
     openapi.components.as_mut().unwrap().add_security_scheme(
         "bearerAuth",

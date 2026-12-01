@@ -275,19 +275,7 @@ pub async fn add_brand_competitors(
     Json(body): Json<AddCompetitors>,
 ) -> Result<Json<CompetitorList>> {
     let project = find_project(&state, &principal, query.project_id).await?;
-    let mut names = Vec::new();
-    for raw in &body.competitors {
-        let name = raw.trim();
-        if name.is_empty() {
-            continue;
-        }
-        if name.chars().count() > 120 {
-            return Err(ApiError::bad(
-                "a competitor name is longer than 120 characters",
-            ));
-        }
-        names.push(name.to_owned());
-    }
+    let names = clean_names(&body.competitors)?;
     if names.is_empty() {
         return Err(ApiError::bad("competitors must hold at least one name"));
     }
@@ -432,6 +420,157 @@ pub async fn remove_brand_competitor(
         axum::extract::Query(BrandQuery {
             project_id: Some(project.id),
         }),
+    )
+    .await
+}
+
+/// Trimmed, non-empty names of at most 120 characters.
+fn clean_names(raw: &[String]) -> Result<Vec<String>> {
+    let mut names = Vec::new();
+    for raw in raw {
+        let name = raw.trim();
+        if name.is_empty() {
+            continue;
+        }
+        if name.chars().count() > 120 {
+            return Err(ApiError::bad(
+                "a competitor name is longer than 120 characters",
+            ));
+        }
+        names.push(name.to_owned());
+    }
+    Ok(names)
+}
+
+/// Replace the competitor list: the names given are pinned, every other competitor is removed.
+/// An empty list removes them all. Recorded answers keep naming removed competitors.
+#[utoipa::path(
+    put, path = "/v1/brand/competitors", tag = "Brand", operation_id = "pin_competitors",
+    summary = "Replace all competitors", security(("bearerAuth" = [])),
+    params(("projectId" = Option<Uuid>, Query, description = "The project; newest when omitted")),
+    request_body = AddCompetitors,
+    responses(
+        (status = 200, body = CompetitorList),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody)
+    )
+)]
+pub async fn pin_competitors(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Query(query): axum::extract::Query<BrandQuery>,
+    Json(body): Json<AddCompetitors>,
+) -> Result<Json<CompetitorList>> {
+    let project = find_project(&state, &principal, query.project_id).await?;
+    let names = clean_names(&body.competitors)?;
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("DELETE FROM competitors WHERE project_id = $1 AND NOT (name = ANY($2))")
+        .bind(project.id)
+        .bind(&names)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO competitors (project_id, name, pinned_at) SELECT $1, n, now() FROM unnest($2::text[]) n
+         ON CONFLICT (project_id, name) DO UPDATE SET pinned_at = COALESCE(competitors.pinned_at, now())",
+    )
+    .bind(project.id)
+    .bind(&names)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    list_brand_competitors(
+        State(state),
+        principal,
+        axum::extract::Query(BrandQuery {
+            project_id: Some(project.id),
+        }),
+    )
+    .await
+}
+
+/// Remove the named competitors. Names that are not tracked are skipped.
+#[utoipa::path(
+    delete, path = "/v1/brand/competitors", tag = "Brand", operation_id = "unpin_competitors",
+    summary = "Remove competitors", security(("bearerAuth" = [])),
+    params(("projectId" = Option<Uuid>, Query, description = "The project; newest when omitted")),
+    request_body = AddCompetitors,
+    responses(
+        (status = 200, body = CompetitorList),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody)
+    )
+)]
+pub async fn unpin_competitors(
+    State(state): State<AppState>,
+    principal: Principal,
+    axum::extract::Query(query): axum::extract::Query<BrandQuery>,
+    Json(body): Json<AddCompetitors>,
+) -> Result<Json<CompetitorList>> {
+    let project = find_project(&state, &principal, query.project_id).await?;
+    let names = clean_names(&body.competitors)?;
+    if names.is_empty() {
+        return Err(ApiError::bad("competitors must hold at least one name"));
+    }
+    sqlx::query("DELETE FROM competitors WHERE project_id = $1 AND name = ANY($2)")
+        .bind(project.id)
+        .bind(&names)
+        .execute(&state.pool)
+        .await?;
+    list_brand_competitors(
+        State(state),
+        principal,
+        axum::extract::Query(BrandQuery {
+            project_id: Some(project.id),
+        }),
+    )
+    .await
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Recalibration {
+    pub project_id: Option<Uuid>,
+    /// Market and language; the project's locale when omitted.
+    pub locale: Option<String>,
+    /// Who buys from the brand, as a hint for the model.
+    pub audience: Option<String>,
+}
+
+/// Read the website again and draft a new brand profile, competitors and prompts. Poll the
+/// draft under `/v1/site-drafts/{draftId}`; nothing changes until you save what you keep.
+#[utoipa::path(
+    post, path = "/v1/brand/recalibrations", tag = "Brand", operation_id = "recalibrate_brand",
+    summary = "Draft the brand again from the website", security(("bearerAuth" = [])),
+    request_body = Recalibration,
+    responses(
+        (status = 202, body = crate::site_drafts::SiteDraft),
+        (status = 400, body = ApiErrorBody),
+        (status = 401, body = ApiErrorBody),
+        (status = 422, body = ApiErrorBody, description = "No model account is set")
+    )
+)]
+pub async fn recalibrate_brand(
+    State(state): State<AppState>,
+    principal: Principal,
+    body: Option<Json<Recalibration>>,
+) -> Result<(axum::http::StatusCode, Json<crate::site_drafts::SiteDraft>)> {
+    let body = body.map(|b| b.0).unwrap_or_default();
+    let project = find_project(&state, &principal, body.project_id).await?;
+    let locale = match body.locale {
+        Some(l) => l,
+        None => {
+            sqlx::query_scalar("SELECT locale FROM projects WHERE id = $1")
+                .bind(project.id)
+                .fetch_one(&state.pool)
+                .await?
+        }
+    };
+    crate::site_drafts::start(
+        &state,
+        &principal,
+        project.id,
+        &locale,
+        body.audience.as_deref(),
     )
     .await
 }

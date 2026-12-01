@@ -332,7 +332,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get /v1/billing (not built yet) */
+        /** The plan and the month's spend */
         get: operations["get_billing"];
         put?: never;
         post?: never;
@@ -369,11 +369,11 @@ export interface paths {
         };
         /** List the pinned competitors */
         get: operations["list_brand_competitors"];
-        /** Put /v1/brand/competitors (not built yet) */
+        /** Replace all competitors */
         put: operations["pin_competitors"];
         /** Add competitors */
         post: operations["add_brand_competitors"];
-        /** Delete /v1/brand/competitors (not built yet) */
+        /** Remove competitors */
         delete: operations["unpin_competitors"];
         options?: never;
         head?: never;
@@ -407,7 +407,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Post /v1/brand/recalibrations (not built yet) */
+        /** Draft the brand again from the website */
         post: operations["recalibrate_brand"];
         delete?: never;
         options?: never;
@@ -631,7 +631,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get /v1/credits (not built yet) */
+        /** What is left under the spend cap */
         get: operations["get_credits"];
         put?: never;
         post?: never;
@@ -1006,7 +1006,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Post /v1/plan-batches (not built yet) */
+        /**
+         * Have Jam write several opportunities
+         * @description The same as a plan request for each opportunity. One that cannot start is skipped with its reason; the others still start.
+         */
         post: operations["create_plan_batch"];
         delete?: never;
         options?: never;
@@ -1021,7 +1024,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get /v1/pricing (not built yet) */
+        /** The model prices the usage ledger uses */
         get: operations["get_pricing"];
         put?: never;
         post?: never;
@@ -1077,7 +1080,7 @@ export interface paths {
         };
         /** List prompts */
         get: operations["list_prompts"];
-        /** Put /v1/prompts (not built yet) */
+        /** Replace all prompts */
         put: operations["edit_prompts_bulk"];
         /** Add a prompt */
         post: operations["add_prompt"];
@@ -1128,12 +1131,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get /v1/prompts/suggestions (not built yet) */
+        /** List prompt suggestions */
         get: operations["get_prompt_suggestion"];
         put?: never;
-        /** Post /v1/prompts/suggestions (not built yet) */
+        /** Generate prompt suggestions */
         post: operations["suggest_prompts"];
-        /** Delete /v1/prompts/suggestions (not built yet) */
+        /** Dismiss prompt suggestions */
         delete: operations["cancel_prompt_suggestion"];
         options?: never;
         head?: never;
@@ -1147,7 +1150,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get /v1/prompts/topics (not built yet) */
+        /** List the topics of the tracked prompts */
         get: operations["list_prompt_topics"];
         put?: never;
         post?: never;
@@ -1167,7 +1170,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete /v1/prompts/topics/{topic} (not built yet) */
+        /** Remove a topic and archive its prompts */
         delete: operations["remove_prompt_topic"];
         options?: never;
         head?: never;
@@ -1236,7 +1239,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Post /v1/prompts/{promptId}/replacements (not built yet) */
+        /** Replace a prompt */
         post: operations["replace_prompt"];
         delete?: never;
         options?: never;
@@ -1311,11 +1314,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get /v1/site-changes/{changeId} (not built yet) */
+        /** Get a site change */
         get: operations["get_site_change"];
         put?: never;
         post?: never;
-        /** Delete /v1/site-changes/{changeId} (not built yet) */
+        /** Discard a site change */
         delete: operations["discard_site_change"];
         options?: never;
         head?: never;
@@ -1331,7 +1334,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Post /v1/site-changes/{changeId}/pull-requests (not built yet) */
+        /** Open a pull request with a site change */
         post: operations["create_site_change_pull_request"];
         delete?: never;
         options?: never;
@@ -1401,7 +1404,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Put /v1/usage/cap (not built yet) */
+        /** Set the monthly spend cap */
         put: operations["set_usage_cap"];
         post?: never;
         delete?: never;
@@ -1789,6 +1792,10 @@ export interface components {
             /** Format: date-time */
             revokedAt?: string | null;
         };
+        ArchivedPrompts: {
+            /** Format: int64 */
+            archived: number;
+        };
         Article: {
             /**
              * @description The article body in Markdown with no YAML frontmatter, no top-level title heading, and
@@ -1814,6 +1821,28 @@ export interface components {
             eligibleNow: boolean;
             /** Format: date-time */
             notBefore?: string | null;
+        };
+        /**
+         * @description The spend of this install. Self-hosted: no plan and no payment, only the usage ledger and the
+         *     optional monthly spend cap the engine router enforces.
+         */
+        Billing: {
+            /** Format: double */
+            costCentsMonth: number;
+            /** @description Always `false`: you pay the model providers directly. */
+            paymentRequired: boolean;
+            /** @description Always `self_hosted`. */
+            plan: string;
+            /**
+             * Format: double
+             * @description What is left under the cap this month. `null`: no cap.
+             */
+            remainingCentsMonth?: number | null;
+            /**
+             * Format: int32
+             * @description `null`: no cap.
+             */
+            spendCapCentsMonth?: number | null;
         };
         BrandCompetitor: {
             aliases: string[];
@@ -2372,6 +2401,14 @@ export interface components {
              */
             value?: number | null;
         };
+        ModelPrice: {
+            /** Format: double */
+            inputUsdPerMillionTokens: number;
+            /** @description Model names that start with this prefix use this price. */
+            modelPrefix: string;
+            /** Format: double */
+            outputUsdPerMillionTokens: number;
+        };
         Notification: {
             body: unknown;
             category?: string | null;
@@ -2484,6 +2521,14 @@ export interface components {
         PausePrompt: {
             paused: boolean;
         };
+        PlanBatch: {
+            opportunityIds: string[];
+        };
+        PlanBatchResult: {
+            accepted: string[];
+            /** @description Opportunities that are missing, held, dismissed or already written. */
+            skipped: components["schemas"]["SkippedPlan"][];
+        };
         PlatformBreakdownRow: {
             /** Format: int64 */
             answerCount: number;
@@ -2493,6 +2538,12 @@ export interface components {
             shareOfVoice: components["schemas"]["MetricValue"];
             status: string;
             visibilityScore: components["schemas"]["MetricValue"];
+        };
+        Pricing: {
+            /** @description The list prices the usage ledger uses to cost each model call. */
+            models: components["schemas"]["ModelPrice"][];
+            /** @description Always `self_hosted`: openJam charges nothing. */
+            plan: string;
         };
         ProjectList: {
             projects: components["schemas"]["ProjectSummary"][];
@@ -2579,6 +2630,31 @@ export interface components {
             text: string;
             topic?: string | null;
         };
+        PromptSuggestion: {
+            intent: string;
+            text: string;
+            topic: string;
+        };
+        PromptSuggestions: {
+            /**
+             * Format: uuid
+             * @description The newest draft that is not dismissed. `None`: nothing was suggested.
+             */
+            draftId?: string | null;
+            error?: string | null;
+            /** @description `none`, `queued`, `running`, `done` or `failed`. */
+            status: string;
+            /** @description The drafted prompts that are not tracked yet. */
+            suggestions: components["schemas"]["PromptSuggestion"][];
+        };
+        PromptTopic: {
+            name: string;
+            /** Format: int64 */
+            promptCount: number;
+        };
+        PromptTopics: {
+            topics: components["schemas"]["PromptTopic"][];
+        };
         Publication: {
             /** Format: uuid */
             contentId: string;
@@ -2609,6 +2685,14 @@ export interface components {
             /** @description An IANA zone, for example `Europe/Berlin`. */
             timezone: string;
         };
+        Recalibration: {
+            /** @description Who buys from the brand, as a hint for the model. */
+            audience?: string | null;
+            /** @description Market and language; the project's locale when omitted. */
+            locale?: string | null;
+            /** Format: uuid */
+            projectId?: string | null;
+        };
         RegenerateContent: {
             /**
              * Format: uuid
@@ -2618,6 +2702,17 @@ export interface components {
         };
         RenameCompetitor: {
             name: string;
+        };
+        ReplacedPrompts: {
+            /** Format: int64 */
+            added: number;
+            /**
+             * Format: int64
+             * @description Tracked prompts not in the new list. They move to the `archived` list with their answers.
+             */
+            archived: number;
+            /** Format: int64 */
+            existing: number;
         };
         ReportAction: {
             details: string[];
@@ -2697,6 +2792,34 @@ export interface components {
         Revisions: {
             revisions: components["schemas"]["RevisionSummary"][];
         };
+        SiteChange: {
+            /** @description The new file text. */
+            content?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The line diff to show for review. */
+            diff?: string | null;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** @description The file the change writes, from the repository root. */
+            path?: string | null;
+            prUrl?: string | null;
+            /** Format: uuid */
+            projectId: string;
+            /** @description The prompt an agent can follow to make the change by hand. */
+            prompt?: string | null;
+            /** @description `ready`, `in_review` or `discarded`. */
+            status: string;
+            title?: string | null;
+        };
+        SiteChangePullRequest: {
+            /**
+             * Format: uuid
+             * @description The GitHub destination; the project's first connected one when omitted.
+             */
+            destinationId?: string | null;
+        };
         SiteDraft: {
             draft?: null | components["schemas"]["Draft"];
             /** @description Why the draft failed. The user fills in the steps by hand then. */
@@ -2705,6 +2828,11 @@ export interface components {
             id: string;
             /** @description `queued`, `running`, `done` or `failed`. */
             status: string;
+        };
+        SkippedPlan: {
+            /** Format: uuid */
+            opportunityId: string;
+            reason: string;
         };
         StartConnect: {
             /** @description Shown on the approval page, for example `Claude Code`. */
@@ -2815,6 +2943,13 @@ export interface components {
              * @description Scans started in the current UTC day.
              */
             scans_today: number;
+        };
+        UsageCap: {
+            /**
+             * Format: int32
+             * @description The monthly spend cap in cents; `null` removes it. Model calls stop at the cap.
+             */
+            spendCapCentsMonth?: number | null;
         };
         /** @description One row of the usage ledger. */
         UsageEntry: {
@@ -3788,7 +3923,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Billing"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3910,14 +4053,37 @@ export interface operations {
     };
     pin_competitors: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The project; newest when omitted */
+                projectId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCompetitors"];
+            };
+        };
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3971,14 +4137,37 @@ export interface operations {
     };
     unpin_competitors: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The project; newest when omitted */
+                projectId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddCompetitors"];
+            };
+        };
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompetitorList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4097,9 +4286,38 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Recalibration"];
+            };
+        };
         responses: {
-            501: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteDraft"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No model account is set */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4902,7 +5120,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Billing"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5967,9 +6193,29 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanBatch"];
+            };
+        };
         responses: {
-            501: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanBatchResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5988,12 +6234,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorBody"];
+                    "application/json": components["schemas"]["Pricing"];
                 };
             };
         };
@@ -6228,14 +6474,37 @@ export interface operations {
     };
     edit_prompts_bulk: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The project; newest when omitted */
+                projectId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkPrompts"];
+            };
+        };
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplacedPrompts"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6360,14 +6629,24 @@ export interface operations {
     };
     get_prompt_suggestion: {
         parameters: {
-            query?: never;
+            query?: {
+                projectId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptSuggestions"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6384,9 +6663,38 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Recalibration"];
+            };
+        };
         responses: {
-            501: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteDraft"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No model account is set */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6398,14 +6706,22 @@ export interface operations {
     };
     cancel_prompt_suggestion: {
         parameters: {
-            query?: never;
+            query?: {
+                projectId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            501: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6417,14 +6733,24 @@ export interface operations {
     };
     list_prompt_topics: {
         parameters: {
-            query?: never;
+            query?: {
+                projectId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptTopics"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6436,17 +6762,36 @@ export interface operations {
     };
     remove_prompt_topic: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The project; newest when omitted */
+                projectId?: string;
+            };
             header?: never;
             path: {
-                /** @description Path parameter */
+                /** @description The topic name */
                 topic: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchivedPrompts"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6682,14 +7027,42 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Path parameter */
+                /** @description The prompt to replace */
                 promptId: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPrompt"];
+            };
+        };
         responses: {
-            501: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Prompt"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6817,14 +7190,30 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Path parameter */
+                /** @description The site change */
                 changeId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteChange"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6839,14 +7228,37 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Path parameter */
+                /** @description The site change */
                 changeId: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            501: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description A pull request is open for it */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6861,14 +7273,59 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Path parameter */
+                /** @description The site change */
                 changeId: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteChangePullRequest"];
+            };
+        };
         responses: {
-            501: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteChange"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            /** @description No GitHub destination, or the change has no file */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6998,9 +7455,29 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UsageCap"];
+            };
+        };
         responses: {
-            501: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Billing"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

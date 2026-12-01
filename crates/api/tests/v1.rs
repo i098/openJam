@@ -256,11 +256,7 @@ async fn rejects_bad_requests(pool: PgPool) {
             .unwrap(),
     )
     .await;
-    assert_eq!(
-        status,
-        StatusCode::UNAUTHORIZED,
-        "stubs still check credentials"
-    );
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "routes check credentials");
 
     let (status, cookie, _) = send(
         &app,
@@ -272,15 +268,17 @@ async fn rejects_bad_requests(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let mut stub = Request::builder()
+    let mut billing = Request::builder()
         .uri("/v1/billing")
         .body(Body::empty())
         .unwrap();
-    stub.headers_mut()
+    billing
+        .headers_mut()
         .insert(header::COOKIE, cookie.unwrap().parse().unwrap());
-    let (status, _, body) = send(&app, stub).await;
-    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
-    assert_eq!(body["code"], "not_implemented");
+    let (status, _, body) = send(&app, billing).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["plan"], "self_hosted");
+    assert_eq!(body["paymentRequired"], false);
 
     let (status, _, _body) = send(
         &app,
