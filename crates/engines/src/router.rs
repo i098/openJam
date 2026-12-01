@@ -116,6 +116,8 @@ pub enum ModelTier {
 pub struct JudgeModels {
     pub openai_small: String,
     pub openai_big: String,
+    pub openai_plan_small: String,
+    pub openai_plan_big: String,
     pub claude_small: String,
     pub claude_big: String,
 }
@@ -125,6 +127,8 @@ impl Default for JudgeModels {
         Self {
             openai_small: "gpt-5-nano".into(),
             openai_big: "gpt-5".into(),
+            openai_plan_small: crate::siwc::PLAN_SMALL_MODEL.into(),
+            openai_plan_big: crate::siwc::PLAN_BIG_MODEL.into(),
             claude_small: "claude-haiku-4-5".into(),
             claude_big: "claude-sonnet-4-5".into(),
         }
@@ -143,17 +147,22 @@ impl JudgeModels {
         Self {
             openai_small: pick("OPENJAM_JUDGE_SMALL_MODEL", d.openai_small),
             openai_big: pick("OPENJAM_JUDGE_BIG_MODEL", d.openai_big),
+            openai_plan_small: pick("OPENJAM_JUDGE_PLAN_SMALL_MODEL", d.openai_plan_small),
+            openai_plan_big: pick("OPENJAM_JUDGE_PLAN_BIG_MODEL", d.openai_plan_big),
             claude_small: pick("OPENJAM_JUDGE_CLAUDE_SMALL_MODEL", d.claude_small),
             claude_big: pick("OPENJAM_JUDGE_CLAUDE_BIG_MODEL", d.claude_big),
         }
     }
 
-    fn model(&self, provider: Provider, tier: ModelTier) -> &str {
-        match (provider, tier) {
-            (Provider::Claude, ModelTier::Small) => &self.claude_small,
-            (Provider::Claude, ModelTier::Big) => &self.claude_big,
-            (_, ModelTier::Small) => &self.openai_small,
-            (_, ModelTier::Big) => &self.openai_big,
+    /// A ChatGPT-plan account takes other model names than an API key.
+    fn model(&self, provider: Provider, mode: AccountMode, tier: ModelTier) -> &str {
+        match (provider, mode, tier) {
+            (Provider::Claude, _, ModelTier::Small) => &self.claude_small,
+            (Provider::Claude, _, ModelTier::Big) => &self.claude_big,
+            (_, AccountMode::Plan, ModelTier::Small) => &self.openai_plan_small,
+            (_, AccountMode::Plan, ModelTier::Big) => &self.openai_plan_big,
+            (_, _, ModelTier::Small) => &self.openai_small,
+            (_, _, ModelTier::Big) => &self.openai_big,
         }
     }
 }
@@ -252,15 +261,25 @@ impl Router {
                 continue;
             }
             let req = CompletionRequest {
-                model: self.judge_models.model(provider, tier).to_owned(),
+                model: self
+                    .judge_models
+                    .model(provider, AccountMode::Key, tier)
+                    .to_owned(),
                 system: system.to_owned(),
                 user: user.to_owned(),
             };
+            let plan_model = self
+                .judge_models
+                .model(provider, AccountMode::Plan, tier)
+                .to_owned();
             let scope = format!("model:{}", req.model);
             let op = move |engine: Arc<dyn Engine>,
                            account: Account|
                   -> BoxFuture<'static, Result<Completion, EngineError>> {
-                let req = req.clone();
+                let mut req = req.clone();
+                if account.mode == AccountMode::Plan {
+                    req.model = plan_model.clone();
+                }
                 Box::pin(async move { engine.complete(&account, &req).await })
             };
             match self.drive(&backend, &scope["model:".len()..], &op).await {
@@ -449,5 +468,30 @@ impl Router {
         .fetch_optional(self.pool.db())
         .await?
         .unwrap_or(false))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plan_account_gets_a_plan_model_and_a_key_keeps_the_api_name() {
+        let m = JudgeModels::default();
+        let pick = |mode, tier| m.model(Provider::Openai, mode, tier);
+        assert_eq!(pick(AccountMode::Key, ModelTier::Big), "gpt-5");
+        assert_eq!(pick(AccountMode::Key, ModelTier::Small), "gpt-5-nano");
+        assert_eq!(
+            pick(AccountMode::Plan, ModelTier::Big),
+            crate::siwc::PLAN_BIG_MODEL
+        );
+        assert_eq!(
+            pick(AccountMode::Plan, ModelTier::Small),
+            crate::siwc::PLAN_SMALL_MODEL
+        );
+        assert_eq!(
+            m.model(Provider::Claude, AccountMode::Plan, ModelTier::Big),
+            "claude-sonnet-4-5"
+        );
     }
 }

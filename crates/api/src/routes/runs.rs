@@ -38,6 +38,8 @@ pub struct VisibilityRunSummary {
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
+    /// Why the scan failed: the error of its newest failed call. Null when no call failed.
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -103,7 +105,9 @@ pub async fn list_visibility_runs(
 ) -> Result<Json<VisibilityRunList>> {
     let runs: Vec<VisibilityRunSummary> = sqlx::query_as(
         "SELECT id AS run_id, project_id, status, prompt_count, platform_count,
-                started_at, finished_at, created_at
+                started_at, finished_at, created_at, (SELECT c.error FROM scan_calls c
+                    WHERE c.run_id = scan_runs.id AND c.status = 'failed'
+                    ORDER BY c.finished_at DESC NULLS LAST LIMIT 1) AS error
          FROM scan_runs WHERE project_id IN
              (SELECT id FROM projects WHERE workspace_id = $1 AND archived_at IS NULL)
          ORDER BY created_at DESC LIMIT 20",
@@ -131,7 +135,9 @@ pub async fn get_visibility_run(
 ) -> Result<Json<VisibilityRunSummary>> {
     let run: Option<VisibilityRunSummary> = sqlx::query_as(
         "SELECT id AS run_id, project_id, status, prompt_count, platform_count,
-                started_at, finished_at, created_at
+                started_at, finished_at, created_at, (SELECT c.error FROM scan_calls c
+                    WHERE c.run_id = scan_runs.id AND c.status = 'failed'
+                    ORDER BY c.finished_at DESC NULLS LAST LIMIT 1) AS error
          FROM scan_runs WHERE id = $1 AND project_id IN
              (SELECT id FROM projects WHERE workspace_id = $2)",
     )

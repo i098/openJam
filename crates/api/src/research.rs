@@ -113,10 +113,11 @@ pub struct ReportAction {
     pub questions: Value,
 }
 
-/// A scan of this project has ended with answers.
+/// A scan of this project has ended, with answers or not. A failed scan does not block research:
+/// the run then fails with "run a scan first" instead of a 409 forever.
 async fn has_finished_scan(pool: &PgPool, project_id: Uuid) -> Result<bool> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM scan_runs WHERE project_id = $1 AND status IN ('complete', 'partial'))",
+        "SELECT EXISTS (SELECT 1 FROM scan_runs WHERE project_id = $1 AND status NOT IN ('queued', 'running'))",
     )
     .bind(project_id)
     .fetch_one(pool)

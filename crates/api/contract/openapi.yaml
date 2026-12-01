@@ -8014,6 +8014,11 @@ components:
         createdAt:
           type: string
           format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+          description: 'Why the scan failed: the error of its newest failed call. Null when no call failed.'
         finishedAt:
           type:
           - string

@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::Row;
 use std::{sync::Arc, time::Duration as StdDuration};
-use tokio::sync::{OnceCell, mpsc};
+use tokio::sync::mpsc;
 use uuid::Uuid;
 
 /// First registration: OpenAI issues a client id for this ChatGPT account and returns it.
@@ -647,12 +647,16 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// Models Codex accepts with a ChatGPT account: `visibility: "list"` slugs in the Codex CLI
+/// catalog (openai/codex `codex-rs/models-manager/models.json`). API-key names such as `gpt-5`
+/// answer 400 `model_not_found` there.
+pub const PLAN_BIG_MODEL: &str = "gpt-6.2-sol";
+pub const PLAN_SMALL_MODEL: &str = "gpt-6-luna";
+
 /// OpenAI plan engine: `POST /v1/responses` with the plan token, as a stream.
 pub struct OpenaiPlanEngine {
     siwc: Arc<Siwc>,
     http: reqwest::Client,
-    /// The first model OpenAI lists for the sign-in. One lookup for the process.
-    default_model: OnceCell<String>,
 }
 
 impl OpenaiPlanEngine {
@@ -660,47 +664,11 @@ impl OpenaiPlanEngine {
         Self {
             siwc,
             http: http::client(),
-            default_model: OnceCell::new(),
         }
     }
 
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.siwc.cfg.api_base)
-    }
-
-    async fn model(&self, token: &Secret, asked: Option<&str>) -> Result<String, EngineError> {
-        if let Some(m) = asked {
-            return Ok(m.to_owned());
-        }
-        self.default_model
-            .get_or_try_init(|| async {
-                let resp = self
-                    .http
-                    .get(self.url("/v1/models"))
-                    .bearer_auth(token.expose())
-                    .send()
-                    .await
-                    .map_err(send_error)?;
-                let status = resp.status().as_u16();
-                let body = resp.text().await.map_err(send_error)?;
-                if status >= 400 {
-                    return Err(map_status(status, None, &body));
-                }
-                let v: Value = serde_json::from_str(&body)
-                    .map_err(|e| EngineError::Unavailable(format!("bad models reply: {e}")))?;
-                v["data"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|m| m["visibility"] == "list")
-                    .and_then(|m| m["id"].as_str())
-                    .map(str::to_owned)
-                    .ok_or_else(|| {
-                        EngineError::Unavailable("OpenAI lists no model for this sign-in".into())
-                    })
-            })
-            .await
-            .cloned()
     }
 
     /// POST a streaming request. A 401 refreshes the token once and runs again.
@@ -786,8 +754,7 @@ impl Engine for OpenaiPlanEngine {
         account: &Account,
         request: &EngineRequest,
     ) -> Result<EngineAnswer, EngineError> {
-        let token = self.siwc.access_token(account.id, false).await?;
-        let model = self.model(&token, request.model.as_deref()).await?;
+        let model = request.model.as_deref().unwrap_or(PLAN_BIG_MODEL);
         let body = json!({
             "model": model, "stream": true, "store": false,
             "instructions": "Search the web and cite your sources.",
@@ -796,7 +763,7 @@ impl Engine for OpenaiPlanEngine {
             "input": [{"role": "user", "content": request.prompt}],
         });
         let response = self.stream(account, &body).await?;
-        let mut answer = parse_openai_response(&response, &model)?;
+        let mut answer = parse_openai_response(&response, model)?;
         // The plan pays for the call. It costs no money.
         answer.cost_cents = Some(0.0);
         Ok(answer)
