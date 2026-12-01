@@ -236,7 +236,7 @@ fn cli() -> Command {
         for o in OPS.iter().filter(|o| o.group == *group) {
             let mut c = Command::new(o.name).about(o.about);
             for p in params(o.path) {
-                c = c.arg(Arg::new(p.to_string()).required(true));
+                c = c.arg(Arg::new(p).required(true));
             }
             if let Field(f) = o.body {
                 c = c.arg(Arg::new(f).required(true));
