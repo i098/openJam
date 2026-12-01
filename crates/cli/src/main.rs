@@ -8,6 +8,17 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde_json::{Map, Value, json};
 use std::{io::Read, io::Write, path::PathBuf, process::ExitCode};
 
+mod hints;
+use hints::HINTS;
+
+/// The query fields and body shape of an operation, for `--help` and `--project`.
+fn hint(o: &Op) -> &'static str {
+    HINTS
+        .iter()
+        .find(|(g, n, _)| *g == o.group && *n == o.name)
+        .map_or("", |h| h.2)
+}
+
 /// One API operation: group, command, method, path, help, and how the body is built.
 struct Op {
     group: &'static str,
@@ -221,6 +232,8 @@ fn cli() -> Command {
             .help("The API base URL, for example http://localhost:8080"))
         .arg(Arg::new("json").long("json").global(true).action(ArgAction::SetTrue)
             .help("Print the raw JSON response"))
+        .arg(Arg::new("project").long("project").global(true).env("OPENJAM_PROJECT")
+            .help("The project ID for commands that take one; default: the newest project"))
         .subcommand(
             Command::new("auth").about("Sign up, log in and store credentials").subcommand_required(true)
                 .subcommand(Command::new("signup").about("Create an account; the password is read from stdin or OPENJAM_PASSWORD")
@@ -234,7 +247,7 @@ fn cli() -> Command {
     for (group, about) in GROUPS {
         let mut g = Command::new(*group).about(*about).subcommand_required(true);
         for o in OPS.iter().filter(|o| o.group == *group) {
-            let mut c = Command::new(o.name).about(o.about);
+            let mut c = Command::new(o.name).about(o.about).after_help(hint(o));
             for p in params(o.path) {
                 c = c.arg(Arg::new(p).required(true));
             }
@@ -359,12 +372,15 @@ impl Client {
         if let Some(b) = body {
             req = req.json(b);
         }
+        let mut signed_in = true;
         if let Ok(key) = std::env::var("OPENJAM_API_KEY") {
             req = req.bearer_auth(key);
         } else if let Some(key) = &self.config.api_key {
             req = req.bearer_auth(key);
         } else if let Some(s) = &self.config.session {
             req = req.header(reqwest::header::COOKIE, format!("openjam_session={s}"));
+        } else {
+            signed_in = false;
         }
         let res = req
             .send()
@@ -373,6 +389,12 @@ impl Client {
         let status = res.status();
         if status.is_success() {
             return Ok(res);
+        }
+        if status == reqwest::StatusCode::UNAUTHORIZED
+            && !signed_in
+            && !matches!(path, "/auth/login" | "/auth/signup")
+        {
+            return Err("not signed in: run `openjam auth login <email>` or `openjam auth use-key`, or set OPENJAM_API_KEY".into());
         }
         let text = res.text().await.unwrap_or_default();
         let msg = serde_json::from_str::<Value>(&text)
@@ -383,7 +405,8 @@ impl Client {
     }
 
     /// Print a response: streams as they arrive, JSON as a table or raw, other text as is.
-    async fn print(&self, mut res: reqwest::Response) -> Result<(), String> {
+    /// Returns false when the response had nothing to print.
+    async fn print(&self, mut res: reqwest::Response) -> Result<bool, String> {
         let kind = res
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -392,21 +415,87 @@ impl Client {
             .to_string();
         let mut out = std::io::stdout();
         if kind.starts_with("text/event-stream") {
+            let (mut buf, mut event, mut failure) = (String::new(), String::new(), None);
             while let Some(chunk) = res.chunk().await.map_err(|e| e.to_string())? {
-                out.write_all(&chunk)
-                    .and_then(|()| out.flush())
-                    .map_err(|e| e.to_string())?;
+                if self.json {
+                    out.write_all(&chunk)
+                        .and_then(|()| out.flush())
+                        .map_err(|e| e.to_string())?;
+                    continue;
+                }
+                buf.push_str(&String::from_utf8_lossy(&chunk));
+                while let Some(i) = buf.find('\n') {
+                    let line: String = buf.drain(..=i).collect();
+                    match sse_line(&mut event, line.trim_end_matches(['\n', '\r'])) {
+                        Some(Ok(s)) => {
+                            writeln!(out, "{s}")
+                                .and_then(|()| out.flush())
+                                .map_err(|e| e.to_string())?;
+                        }
+                        Some(Err(e)) => failure = Some(e),
+                        None => {}
+                    }
+                }
             }
-            return Ok(());
+            return failure.map_or(Ok(true), Err);
         }
         let text = res.text().await.map_err(|e| e.to_string())?;
         match serde_json::from_str::<Value>(&text) {
             Ok(v) if !self.json => print!("{}", render(&v)),
             Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap_or(text)),
-            Err(_) if text.is_empty() => {}
+            Err(_) if text.is_empty() => return Ok(false),
             Err(_) => println!("{text}"),
         }
-        Ok(())
+        Ok(true)
+    }
+
+    /// Why a scan failed. The API gives no reason, so name the one cause it can see.
+    async fn scan_failure(&self) -> String {
+        let keyed =
+            match self.send("GET", "/v1/engines", &[], None).await {
+                Ok(r) => r.json::<Value>().await.ok().and_then(|v| {
+                    Some(v["engines"].as_array()?.iter().any(|e| e["hasKey"] == true))
+                }),
+                Err(_) => None,
+            };
+        if keyed == Some(false) {
+            "no engine has an API key; add one with `openjam engines add openai`".into()
+        } else {
+            "not reported by the API; see `openjam notifications list`".into()
+        }
+    }
+}
+
+/// One line of a server-sent event stream as text. `event` keeps the current event name.
+/// `Some(Err)` is an `error` event.
+fn sse_line(event: &mut String, line: &str) -> Option<Result<String, String>> {
+    if let Some(e) = line.strip_prefix("event:") {
+        *event = e.trim().into();
+        return None;
+    }
+    if line.is_empty() {
+        event.clear();
+    }
+    let data = line.strip_prefix("data:")?.trim();
+    let v: Value = serde_json::from_str(data).unwrap_or_else(|_| data.into());
+    match event.as_str() {
+        "done" => None,
+        "error" => Some(Err(v["error"]
+            .as_str()
+            .map_or_else(|| cell(&v), String::from))),
+        "message" => {
+            let who = v["role"].as_str().unwrap_or("?");
+            let text = v["content"].as_str().unwrap_or_default();
+            Some(Ok(match v["toolName"].as_str() {
+                Some(t) => format!(
+                    "{who}: [tool {t} {}] {text}",
+                    v["toolStatus"].as_str().unwrap_or("-")
+                ),
+                None => format!("{who}: {text}"),
+            }))
+        }
+        "" => Some(Ok(cell(&v))),
+        e => Some(Ok(format!("{e}: {}", cell(&v)))),
     }
 }
 
@@ -414,9 +503,34 @@ fn cell(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Null => "-".into(),
-        Value::Array(a) => format!("[{}]", a.len()),
-        Value::Object(_) => "{…}".into(),
+        Value::Array(a) if a.is_empty() => "-".into(),
+        Value::Array(a) if a.iter().any(|x| x.is_object() || x.is_array()) => {
+            format!("[{} items]", a.len())
+        }
+        Value::Array(a) => a.iter().map(cell).collect::<Vec<_>>().join(", "),
+        Value::Object(_) => serde_json::to_string(v).unwrap_or_default(),
         v => v.to_string(),
+    }
+}
+
+/// `key: value` lines; nested objects and lists of objects go on indented lines.
+fn fields(m: &Map<String, Value>, indent: usize, out: &mut String) {
+    let pad = " ".repeat(indent);
+    for (k, x) in m {
+        match x {
+            Value::Object(o) if !o.is_empty() => {
+                out.push_str(&format!("{pad}{k}:\n"));
+                fields(o, indent + 2, out);
+            }
+            Value::Array(a) if !a.is_empty() && a.iter().all(Value::is_object) => {
+                out.push_str(&format!("{pad}{k}:\n"));
+                for o in a.iter().filter_map(Value::as_object) {
+                    out.push_str(&format!("{pad}  -\n"));
+                    fields(o, indent + 4, out);
+                }
+            }
+            x => out.push_str(&format!("{pad}{k}: {}\n", cell(x))),
+        }
     }
 }
 
@@ -431,17 +545,18 @@ fn render(v: &Value) -> String {
     };
     let Some(rows) = rows else {
         return match v {
-            Value::Object(m) => m
-                .iter()
-                .map(|(k, x)| format!("{k}: {}\n", cell(x)))
-                .collect(),
+            Value::Object(m) => {
+                let mut out = String::new();
+                fields(m, 0, &mut out);
+                out
+            }
             v => format!("{}\n", cell(v)),
         };
     };
     let mut cols: Vec<&String> = Vec::new();
     for r in rows.iter().filter_map(Value::as_object) {
         for (k, x) in r {
-            if !matches!(x, Value::Object(_) | Value::Array(_)) && !cols.contains(&k) {
+            if !x.is_object() && !cols.contains(&k) {
                 cols.push(k);
             }
         }
@@ -528,7 +643,8 @@ async fn run(m: ArgMatches) -> Result<(), String> {
             .unwrap_or_default();
         let body = json!({ "provider": provider, "key": stdin_secret("key")? });
         let res = client.send("PUT", "/v1/engines", &[], Some(&body)).await?;
-        return client.print(res).await;
+        client.print(res).await?;
+        return Ok(());
     }
     let o = OPS
         .iter()
@@ -542,15 +658,33 @@ async fn run(m: ArgMatches) -> Result<(), String> {
         let v = utf8_percent(v);
         path = path.replace(&format!("{{{p}}}"), &v);
     }
-    let query: Vec<(String, String)> = cm
+    let mut query: Vec<(String, String)> = cm
         .get_many::<(String, String)>("query")
         .into_iter()
         .flatten()
         .cloned()
         .collect();
-    let body = body_of(o, cm)?;
+    let mut body = body_of(o, cm)?;
+    if let Some(p) = m.get_one::<String>("project") {
+        let (q, b) = hint(o).split_once("Body").unwrap_or((hint(o), ""));
+        if q.contains("projectId") && !query.iter().any(|(k, _)| k == "projectId") {
+            query.push(("projectId".into(), p.clone()));
+        }
+        if let (true, Some(Value::Object(b))) = (b.contains("\"projectId\""), body.as_mut()) {
+            b.entry("projectId").or_insert_with(|| p.clone().into());
+        }
+    }
     let res = client.send(o.method, &path, &query, body.as_ref()).await?;
-    client.print(res).await
+    if (group, name) == ("scans", "get") && !client.json {
+        let mut v: Value = res.json().await.map_err(|e| e.to_string())?;
+        if v["status"] == "failed" {
+            v["reason"] = client.scan_failure().await.into();
+        }
+        print!("{}", render(&v));
+    } else if !client.print(res).await? && !client.json {
+        println!("Done: {}.", o.about.to_lowercase());
+    }
+    Ok(())
 }
 
 /// Percent-encode a path segment.
@@ -596,13 +730,31 @@ async fn auth(mut client: Client, name: &str, m: &ArgMatches) -> Result<(), Stri
             client.config.session = Some(session);
             client.config.api_url = Some(client.base.clone());
             save_config(&client.config)?;
-            client.print(res).await
+            client.print(res).await?;
+            Ok(())
         }
         "use-key" => {
-            client.config.api_key = Some(stdin_secret("key")?);
+            let key = stdin_secret("key")?;
+            let url = format!("{}/auth/me", client.base);
+            let res = client
+                .http
+                .get(&url)
+                .bearer_auth(&key)
+                .send()
+                .await
+                .map_err(|e| format!("cannot reach {url}: {e}"))?;
+            if !res.status().is_success() {
+                return Err(format!(
+                    "the API refused the key ({}); the old credentials are kept",
+                    res.status()
+                ));
+            }
+            client.config.api_key = Some(key);
             client.config.session = None;
             client.config.api_url = Some(client.base.clone());
-            save_config(&client.config)
+            save_config(&client.config)?;
+            client.print(res).await?;
+            Ok(())
         }
         "logout" => {
             if client.config.session.is_some() {
@@ -611,11 +763,14 @@ async fn auth(mut client: Client, name: &str, m: &ArgMatches) -> Result<(), Stri
             save_config(&Config {
                 api_url: client.config.api_url,
                 ..Config::default()
-            })
+            })?;
+            println!("Signed out.");
+            Ok(())
         }
         _ => {
             let res = client.send("GET", "/auth/me", &[], None).await?;
-            client.print(res).await
+            client.print(res).await?;
+            Ok(())
         }
     }
 }
@@ -743,5 +898,50 @@ mod tests {
     #[test]
     fn path_segments_are_encoded() {
         assert_eq!(utf8_percent("Acme Co/x"), "Acme%20Co%2Fx");
+    }
+
+    #[test]
+    fn render_shows_nested_values_and_array_columns() {
+        let v = json!({"role":"owner","user":{"email":"a@b","tags":["x","y"]},"pages":[{"n":1}]});
+        assert_eq!(
+            render(&json!({"role":"owner","user":v["user"]})),
+            "role: owner\nuser:\n  email: a@b\n  tags: x, y\n"
+        );
+        let rules =
+            json!({"rules":[{"c":"insight","channels":["email","inbox"]},{"c":"x","channels":[]}]});
+        assert_eq!(
+            render(&rules),
+            "c        channels\ninsight  email, inbox\nx        -\n"
+        );
+    }
+
+    #[test]
+    fn sse_lines_become_text_and_errors() {
+        let mut e = String::new();
+        assert_eq!(sse_line(&mut e, "event: message"), None);
+        assert_eq!(
+            sse_line(&mut e, r#"data: {"role":"assistant","content":"hi"}"#),
+            Some(Ok("assistant: hi".into()))
+        );
+        assert_eq!(sse_line(&mut e, ""), None);
+        sse_line(&mut e, "event: error");
+        assert_eq!(
+            sse_line(
+                &mut e,
+                r#"data: {"code":"x","error":"credential rejected"}"#
+            ),
+            Some(Err("credential rejected".into()))
+        );
+        sse_line(&mut e, "event: done");
+        assert_eq!(sse_line(&mut e, "data: {}"), None);
+    }
+
+    #[test]
+    fn help_names_required_query_fields() {
+        let o = OPS
+            .iter()
+            .find(|o| o.group == "analytics" && o.name == "metrics")
+            .unwrap();
+        assert!(hint(o).contains("metric (required) = visibility|"));
     }
 }
