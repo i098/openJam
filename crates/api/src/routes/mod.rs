@@ -45,6 +45,9 @@ pub fn build() -> (Router<AppState>, utoipa::openapi::OpenApi) {
             engines::get_engines,
             engines::put_engines
         ))
+        .routes(utoipa_axum::routes!(engines::start_chatgpt_signin))
+        .routes(utoipa_axum::routes!(engines::complete_chatgpt_signin))
+        .routes(utoipa_axum::routes!(engines::remove_engine_account))
         // M1 tracking: the brand, the prompts and the scans the dashboard reads.
         // One path per `routes!` call: a call adds every method to every path it lists.
         .routes(utoipa_axum::routes!(brand::get_brand, brand::update_brand))

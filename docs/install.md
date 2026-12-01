@@ -87,6 +87,20 @@ openJam opens a pull request with each article. It never pushes to your base bra
 4. Connect the repository in the dashboard, or with `PUT /v1/destinations/{id}/github`: owner, name, base branch, content folder and public route, for example `/blog/{slug}`. One repository belongs to one destination, and `OPENJAM_GITHUB_REPOS` limits which repositories any workspace may connect.
 5. Publish an article. openJam opens the pull request, and the delivery goes `scheduled`, `in_review`, then `live` when you merge it. The worker polls the pull request; no webhook has to reach your install.
 
+### Use a ChatGPT plan instead of an OpenAI API key
+
+The chat and the scans can run on a ChatGPT plan. Sign in from the CLI:
+
+```sh
+openjam engines signin chatgpt
+```
+
+1. Open the printed address in a browser and sign in to ChatGPT.
+2. The browser then goes to a `http://127.0.0.1:1455/auth/callback?...` address. That page may not load: copy the full address from the address bar.
+3. Paste it into the CLI and press Enter. The sign-in must finish within 10 minutes.
+
+`openjam engines list` shows the plan sign-in under **Plan sign-ins**. `openjam engines signout <id>` removes it. openJam stores the tokens encrypted and never shows them.
+
 ### HTTPS
 
 The `web` container serves plain HTTP. Put a reverse proxy (Caddy, nginx, Traefik) in front of

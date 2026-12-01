@@ -165,7 +165,7 @@ impl Siwc {
         .bind(&redirect_uri)
         .bind(DYNAMIC_CLIENT)
         .bind(background_consent)
-        .bind(FLOW_MINUTES as f64)
+        .bind(FLOW_MINUTES as i32)
         .fetch_one(self.pool.db())
         .await
         .map_err(internal)?;
@@ -493,7 +493,7 @@ impl Siwc {
             Err(TokenError::Transient(msg)) => {
                 sqlx::query("UPDATE engine_accounts SET refresh_retry_at = now() + make_interval(mins => $2) WHERE id = $1")
                     .bind(account_id)
-                    .bind(TRANSIENT_RETRY_MINS as f64)
+                    .bind(TRANSIENT_RETRY_MINS as i32)
                     .execute(self.pool.db())
                     .await?;
                 return Err(EngineError::Unavailable(format!("refresh failed: {msg}")));
