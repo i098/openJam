@@ -728,7 +728,10 @@ async fn chatgpt_signin_starts_lists_and_removes(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "list: {body}");
     assert_eq!(body["accounts"][0]["id"], account.to_string());
     assert_eq!(body["accounts"][0]["email"], "me@x.co");
-    assert!(!body.to_string().contains("sealed-token"), "token leaked: {body}");
+    assert!(
+        !body.to_string().contains("sealed-token"),
+        "token leaked: {body}"
+    );
 
     let uri = format!("/v1/engines/accounts/{account}");
     let (status, _, body) = send(&app, call("DELETE", &uri, json!(null))).await;

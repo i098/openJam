@@ -712,6 +712,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/engines/accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a plan sign-in */
+        delete: operations["remove_engine_account"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/engines/chatgpt/signin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a ChatGPT plan sign-in */
+        post: operations["start_chatgpt_signin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/engines/chatgpt/signin/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish a ChatGPT plan sign-in */
+        post: operations["complete_chatgpt_signin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/events/stream": {
         parameters: {
             query?: never;
@@ -1911,6 +1962,18 @@ export interface components {
             /** Format: double */
             value: number;
         };
+        ChatgptSignin: {
+            /** @description Open this address in a browser and sign in. */
+            authorizeUrl: string;
+        };
+        ChatgptSigninComplete: {
+            /** @description The full address the browser went to after the sign-in. */
+            callbackUrl: string;
+        };
+        ChatgptSigninStart: {
+            /** @description The account name. Default `ChatGPT`. Use the same label again to sign in again. */
+            label?: string | null;
+        };
         /** @description Send `{}`. */
         Claim: Record<string, never>;
         ClaimOpened: {
@@ -2168,6 +2231,8 @@ export interface components {
             provider: components["schemas"]["EngineProvider"];
         };
         EngineList: {
+            /** @description The plan sign-ins of the workspace. */
+            accounts: components["schemas"]["PlanAccount"][];
             engines: components["schemas"]["EngineState"][];
         };
         /**
@@ -2520,6 +2585,17 @@ export interface components {
         };
         PausePrompt: {
             paused: boolean;
+        };
+        /** @description A plan sign-in. Its tokens are never returned. */
+        PlanAccount: {
+            /** Format: date-time */
+            createdAt: string;
+            email?: string | null;
+            enabled: boolean;
+            /** Format: uuid */
+            id: string;
+            label: string;
+            provider: string;
         };
         PlanBatch: {
             opportunityIds: string[];
@@ -5393,6 +5469,170 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EngineKeyChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    remove_engine_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The plan account to remove */
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngineList"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    start_chatgpt_signin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatgptSigninStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatgptSignin"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorBody"];
+                };
+            };
+        };
+    };
+    complete_chatgpt_signin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatgptSigninComplete"];
             };
         };
         responses: {
